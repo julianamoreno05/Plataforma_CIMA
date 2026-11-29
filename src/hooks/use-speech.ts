@@ -113,7 +113,7 @@ export function useSpeechInput(onTranscript: (transcript: string) => void) {
 }
 
 export function useSpeechOutput() {
-  const [speakingId, setSpeakingId] = useState<number | null>(null);
+  const [speakingId, setSpeakingId] = useState<number | string | null>(null);
   const [supported, setSupported] = useState(false);
 
   useEffect(() => {
@@ -125,7 +125,7 @@ export function useSpeechOutput() {
     };
   }, []);
 
-  function speak(id: number, texto: string) {
+  function speak(id: number | string, texto: string) {
     if (!("speechSynthesis" in window)) {
       return;
     }
