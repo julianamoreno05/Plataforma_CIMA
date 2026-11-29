@@ -1,6 +1,8 @@
 import type { FeatureCollection } from "geojson";
 
-export type MunicipioId = "samana" | "norcasia" | "victoria" | "ladorada";
+export type MunicipioId = "samana" | "norcasia" | "victoria" | "la-dorada";
+
+export type CoberturaNivel = "completo" | "minimo";
 
 export type PeriodoId = "2024-08" | "2026-03";
 
@@ -10,12 +12,20 @@ export type LayerId = "cobertura" | "alertas" | "biodiversidad" | "biocultural";
 
 export type LayerSwatch = "fill" | "point";
 
+export type LngLatBoundsTuple = [[number, number], [number, number]];
+
 export interface MunicipioInfo {
   id: MunicipioId;
   nombre: string;
   subtitulo: string;
+  /** Coordenadas [lng, lat] aproximadas para MapLibre GL JS */
+  centro: [number, number];
+  /** Alias de centro para compatibilidad */
   center: [number, number];
+  bounds: LngLatBoundsTuple;
   zoom: number;
+  cobertura: CoberturaNivel;
+  geojsonUrl: string;
   organizaciones: string[];
   resumen: string;
 }
@@ -44,6 +54,7 @@ export interface LayerSelection {
   layerId: LayerId;
   featureName: string | null;
   detalle?: string | null;
+  demo?: boolean;
 }
 
 export interface LayerFocus {

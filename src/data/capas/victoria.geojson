@@ -1,0 +1,75 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "limite",
+        "municipio": "victoria",
+        "nombre": "Límite aproximado de Victoria",
+        "detalle": "Polígono aproximado de demostración. Reemplazar por límite oficial DANE/IGAC.",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-74.96, 5.37],
+            [-74.84, 5.37],
+            [-74.83, 5.27],
+            [-74.95, 5.26],
+            [-74.96, 5.37]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "cobertura",
+        "municipio": "victoria",
+        "nombre": "Zona de ejemplo 1",
+        "detalle": "Datos de demostración: cobertura mínima para pruebas de visualización offline.",
+        "fuente": "Datos de demostración · Pendiente de cartografía oficial DANE/IGAC",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-74.93, 5.34],
+            [-74.88, 5.34],
+            [-74.87, 5.3],
+            [-74.92, 5.3],
+            [-74.93, 5.34]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "biodiversidad",
+        "municipio": "victoria",
+        "nombre": "Zona de ejemplo 2",
+        "detalle": "Datos de demostración: polígono genérico sin inventario biológico real.",
+        "fuente": "Datos de demostración · Plataforma CIMA",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-74.91, 5.33],
+            [-74.86, 5.33],
+            [-74.86, 5.29],
+            [-74.9, 5.29],
+            [-74.91, 5.33]
+          ]
+        ]
+      }
+    }
+  ]
+}

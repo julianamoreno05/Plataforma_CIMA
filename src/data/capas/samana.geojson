@@ -1,0 +1,210 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "limite",
+        "municipio": "samana",
+        "nombre": "Límite aproximado de Samaná",
+        "detalle": "Límite municipal referencial pendiente de reemplazo por polígono oficial DANE/IGAC.",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-75.12, 5.53],
+            [-74.85, 5.54],
+            [-74.74, 5.42],
+            [-74.78, 5.3],
+            [-75.06, 5.31],
+            [-75.12, 5.43],
+            [-75.12, 5.53]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "cobertura",
+        "municipio": "samana",
+        "nombre": "Bosque húmedo premontano",
+        "fuente": "Simulado · Coberturas de la tierra, referencia IDEAM",
+        "fecha": "2024-08-12",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-75.08, 5.5],
+            [-74.95, 5.52],
+            [-74.88, 5.46],
+            [-74.92, 5.39],
+            [-75.04, 5.37],
+            [-75.1, 5.43],
+            [-75.08, 5.5]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "cobertura",
+        "municipio": "samana",
+        "nombre": "Mosaico de cultivos y rastrojo",
+        "fuente": "Simulado · Coberturas de la tierra, referencia IDEAM",
+        "fecha": "2024-08-12",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-74.88, 5.4],
+            [-74.78, 5.42],
+            [-74.76, 5.35],
+            [-74.84, 5.32],
+            [-74.91, 5.35],
+            [-74.88, 5.4]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "biodiversidad",
+        "municipio": "samana",
+        "nombre": "Corredor del río Samaná",
+        "fuente": "Simulado · Registros biológicos, referencia Instituto Humboldt",
+        "fecha": "2025-11-18",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-75.03, 5.48],
+            [-74.94, 5.49],
+            [-74.91, 5.44],
+            [-74.98, 5.42],
+            [-75.05, 5.44],
+            [-75.03, 5.48]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "biodiversidad",
+        "municipio": "samana",
+        "nombre": "Humedal La Miel",
+        "fuente": "Simulado · Registros biológicos, referencia Instituto Humboldt",
+        "fecha": "2025-11-18",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-74.86, 5.34],
+            [-74.8, 5.35],
+            [-74.79, 5.31],
+            [-74.85, 5.3],
+            [-74.86, 5.34]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "biocultural",
+        "municipio": "samana",
+        "sensibilidad": "restringido",
+        "nombre": "Ruta comunitaria de semillas criollas (Berlín)",
+        "detalle": "Registro biocultural protegido con consentimiento comunitario vigente.",
+        "fuente": "Simulado · Repositorio Biocultural Comunitario",
+        "fecha": "2026-02-15",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-75.04, 5.46],
+            [-74.99, 5.47],
+            [-74.98, 5.43],
+            [-75.03, 5.42],
+            [-75.04, 5.46]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "alertas",
+        "municipio": "samana",
+        "nombre": "Deslizamiento en la vía a Florencia",
+        "fuente": "Simulado · Reportes comunitarios CIMA",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-74.99, 5.41]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "alertas",
+        "municipio": "samana",
+        "nombre": "Alerta de tala en bosque de niebla",
+        "fuente": "Simulado · Reportes comunitarios CIMA",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-75.05, 5.45]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "alertas",
+        "municipio": "samana",
+        "nombre": "Quema en mosaico de cultivos",
+        "fuente": "Simulado · Reportes comunitarios CIMA",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-74.82, 5.37]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "alertas",
+        "municipio": "samana",
+        "nombre": "Reporte de creciente en quebrada",
+        "fuente": "Simulado · Reportes comunitarios CIMA",
+        "fecha": "2026-03-04",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-74.93, 5.33]
+      }
+    }
+  ]
+}
