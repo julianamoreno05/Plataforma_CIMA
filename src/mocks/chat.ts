@@ -1,45 +1,18 @@
 import type { HistorialChat } from "@/types";
 
 export const historialSimulado: HistorialChat = {
-  id: "historial-samana",
+  id: "historial-cima-v2",
   mensajes: [
     {
-      id: "msg-cobertura-pregunta",
-      rol: "user",
-      textoTecnico: "¿Cuál es el índice de cobertura vegetal en Samaná?",
-      textoCotidiano: "¿Cuál es el índice de cobertura vegetal en Samaná?",
-      fuentes: [],
-      incertidumbre: "Baja",
-      estadoSincronizacion: "synced",
-    },
-    {
-      id: "msg-cobertura-respuesta",
-      rol: "assistant",
-      textoTecnico: "Índice de cobertura NDVI de 0.3 con 85% de confianza",
-      textoCotidiano:
-        "El bosque muestra signos de sequía o pérdida de vegetación, con alta probabilidad",
-      fuentes: ["Simulado · Coberturas de la tierra, referencia IDEAM"],
-      incertidumbre: "Baja",
-      estadoSincronizacion: "synced",
-    },
-    {
-      id: "msg-alerta-pregunta",
-      rol: "user",
-      textoTecnico: "¿Qué alerta hay registrada sobre la vía a Florencia?",
-      textoCotidiano: "¿Qué alerta hay registrada sobre la vía a Florencia?",
-      fuentes: [],
-      incertidumbre: "Baja",
-      estadoSincronizacion: "synced",
-    },
-    {
-      id: "msg-alerta-respuesta",
+      id: "msg-bienvenida-asistente",
       rol: "assistant",
       textoTecnico:
-        "Alerta puntual: deslizamiento en la vía a Florencia. Fuente: reportes comunitarios CIMA. Fecha: 2026-03-04.",
+        "Asistente territorial listo. Todas las respuestas se sustentan únicamente en fragmentos verificados del corpus CIMA y citan sus fuentes.",
       textoCotidiano:
-        "Hay un aviso de derrumbe en la carretera que va a Florencia. El dato viene de los reportes de la comunidad.",
-      fuentes: ["Simulado · Reportes comunitarios CIMA"],
-      incertidumbre: "Media",
+        "Hola. Puedo responder preguntas sobre el municipio seleccionado usando únicamente las fuentes verificadas del corpus CIMA. Si no hay soporte suficiente, te lo indicaré sin inventar datos.",
+      fuentes: [],
+      incertidumbre: "Baja",
+      confianza: "Alta",
       estadoSincronizacion: "synced",
     },
   ],

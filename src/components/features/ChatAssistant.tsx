@@ -10,43 +10,58 @@ import { getAuditDb } from "@/lib/audit-db";
 import { loadHistorialLocal, saveHistorial } from "@/lib/historial-db";
 import { getNotesDb } from "@/lib/notes-db";
 import { historialSimulado } from "@/mocks/chat";
-import { consultarAsistenteTerritorial } from "@/services/ragService";
+import { consultarAsistente } from "@/services/ragService";
 import { useAssistantPanel } from "@/store/assistant-panel";
 import { useAuthStore } from "@/store/auth-store";
 import { useTerritorioStore } from "@/store/territorio-store";
-import type { HistorialChat, IncertidumbreChat, MensajeChat } from "@/types";
+import type { HistorialChat, MensajeChat } from "@/types";
+import type { ConfianzaNivel, RespuestaAnexoB } from "@/types/chat";
 import type { MunicipioId } from "@/types/map";
 
 const QUICK_PROMPTS: Record<MunicipioId, string[]> = {
   samana: [
-    "¿Qué alerta hay en la vía a Florencia?",
-    "¿Cuál es el estado de cobertura vegetal en Samaná?",
-    "¿Qué rutas de semillas hay en Berlín?",
+    "¿Qué dice la propuesta sobre el PNN Selva de Florencia?",
+    "¿Qué resolución tienen Sentinel-2 y Planet NICFI?",
+    "¿Qué metadatos tiene la capa de cobertura?",
   ],
   norcasia: [
-    "¿Qué capas de ejemplo hay en Norcasia?",
-    "¿Qué es CacaoSmart?",
+    "¿Qué presión ambiental se reporta en Norcasia?",
+    "¿Qué resolución tiene CHIRPS y GPM IMERG?",
   ],
   victoria: [
-    "¿Qué capas de ejemplo hay en Victoria?",
-    "¿Qué es CacaoSmart?",
+    "¿Qué dinámica de uso del suelo hay en Victoria?",
+    "¿Cuántos registros tiene el inventario biológico?",
   ],
   "la-dorada": [
-    "¿Qué capas de ejemplo hay en La Dorada?",
-    "¿Cómo ayuda GanaderíaRegenerativa IA?",
+    "¿Qué datos hay de temperatura y suelos en La Dorada?",
+    "¿Cuántas aves y especies hay en el inventario biológico?",
   ],
 };
 
-const uncertaintyClass: Record<IncertidumbreChat, string> = {
-  Baja: "bg-teal-soft text-teal-dark",
-  Media: "bg-amber-100 text-amber-900",
-  Alta: "bg-red-50 text-red-800",
+const confidenceClass: Record<ConfianzaNivel, string> = {
+  Alta: "bg-teal-soft text-teal-dark",
+  Media: "bg-amber-100 text-amber-950",
+  Baja: "bg-red-50 text-red-900",
 };
+
+function formatAnexoBForSpeech(anexo: RespuestaAnexoB, modoTecnico: boolean): string {
+  const parts = [anexo.resumen];
+  if (modoTecnico) {
+    parts.push(`Territorio y periodo: ${anexo.territorioYPeriodo}.`);
+    parts.push(`Interpretación: ${anexo.interpretacion}`);
+    parts.push(`Limitaciones: ${anexo.incertidumbreYLimitaciones}`);
+  } else {
+    parts.push(anexo.interpretacion);
+  }
+  parts.push(`Acción sugerida: ${anexo.accionSugerida}`);
+  return parts.join(" ");
+}
 
 export function ChatAssistant() {
   const open = useAssistantPanel((state) => state.open);
   const closePanel = useAssistantPanel((state) => state.closePanel);
   const municipio = useTerritorioStore((state) => state.municipio);
+  const periodo = useTerritorioStore((state) => state.periodo);
   const session = useAuthStore((state) => state.session);
   const territorio = findMunicipio(municipio);
 
@@ -113,6 +128,9 @@ export function ChatAssistant() {
 
   function textoVisible(mensaje: MensajeChat): string {
     if (mensaje.rol === "user") return mensaje.textoCotidiano;
+    if (mensaje.anexoB) {
+      return formatAnexoBForSpeech(mensaje.anexoB, modoTecnico);
+    }
     return modoTecnico ? mensaje.textoTecnico : mensaje.textoCotidiano;
   }
 
@@ -136,19 +154,25 @@ export function ChatAssistant() {
     setMensajes((current) => [...current, pregunta]);
 
     try {
-      const result = await consultarAsistenteTerritorial(
-        trimmed,
-        municipio,
-        session?.role ?? null,
+      const result = await consultarAsistente(trimmed, {
+        municipioId: municipio,
+        rol: session?.role ?? "visitante",
+        periodo,
+      });
+
+      const fuentesTexto = result.evidencia.map(
+        (e) => `[${e.id}] ${e.fuente} (${e.fecha}, v${e.version})`,
       );
 
       const respuesta: MensajeChat = {
         id: crypto.randomUUID(),
         rol: "assistant",
-        textoTecnico: result.textoTecnico,
-        textoCotidiano: result.textoCotidiano,
-        fuentes: result.fuentes,
+        textoTecnico: formatAnexoBForSpeech(result, true),
+        textoCotidiano: formatAnexoBForSpeech(result, false),
+        fuentes: fuentesTexto,
         incertidumbre: result.incertidumbre,
+        confianza: result.confianza,
+        anexoB: result,
         estadoSincronizacion: estado,
       };
       setMensajes((current) => [...current, respuesta]);
@@ -160,7 +184,7 @@ export function ChatAssistant() {
           municipio,
           abstencion: result.abstencion,
           incertidumbre: result.incertidumbre,
-          fuentes: result.fuentes,
+          fuentes: fuentesTexto,
           createdAt: new Date().toISOString(),
         })
         .catch(() => undefined);
@@ -202,7 +226,7 @@ export function ChatAssistant() {
       aria-hidden={!open}
       id="asistente-c1"
       aria-label="Asistente conversacional"
-      className={`fixed top-16 right-0 z-40 flex h-[calc(100vh-4rem)] w-full max-w-[400px] flex-col border-l border-line bg-surface shadow-xl transition-transform duration-300 ${
+      className={`fixed top-16 right-0 z-40 flex h-[calc(100vh-4rem)] w-full max-w-[420px] flex-col border-l border-line bg-surface shadow-xl transition-transform duration-300 ${
         open ? "translate-x-0" : "pointer-events-none translate-x-full"
       }`}
     >
@@ -218,7 +242,7 @@ export function ChatAssistant() {
             type="button"
             onClick={closePanel}
             aria-label="Cerrar asistente"
-            className="flex h-9 w-9 items-center justify-center rounded-md text-lg leading-none text-muted hover:bg-background hover:text-foreground"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-lg leading-none text-muted hover:bg-background hover:text-foreground"
           >
             ×
           </button>
@@ -247,7 +271,7 @@ export function ChatAssistant() {
               modoTecnico ? "bg-teal text-white" : "text-muted"
             }`}
           >
-            Lenguaje Técnico
+            Detalle Técnico
           </span>
         </button>
 
@@ -264,64 +288,175 @@ export function ChatAssistant() {
       </header>
 
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {mensajes.map((mensaje) => (
-          <article
-            key={mensaje.id}
-            className={`rounded-lg px-3 py-3 text-sm leading-6 ${
-              mensaje.rol === "user"
-                ? "ml-6 bg-teal-soft"
-                : "mr-2 border border-line bg-background"
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <p className="whitespace-pre-line">{textoVisible(mensaje)}</p>
-              <button
-                type="button"
-                onClick={() => speakText(mensaje.id, textoVisible(mensaje))}
-                disabled={!speakerSupported}
-                aria-pressed={speakingId === mensaje.id}
-                aria-label={speakingId === mensaje.id ? "Detener lectura" : "Leer mensaje"}
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line ${
-                  speakingId === mensaje.id
-                    ? "bg-teal text-white"
-                    : "bg-surface text-foreground hover:bg-background"
-                } disabled:cursor-not-allowed disabled:opacity-50`}
-              >
-                <SpeakerIcon />
-              </button>
-            </div>
+        {mensajes.map((mensaje) => {
+          const anexo = mensaje.anexoB;
+          const confianza: ConfianzaNivel =
+            mensaje.confianza ??
+            (mensaje.incertidumbre === "Baja"
+              ? "Alta"
+              : mensaje.incertidumbre === "Media"
+                ? "Media"
+                : "Baja");
 
-            {mensaje.rol === "assistant" ? (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    uncertaintyClass[mensaje.incertidumbre]
-                  }`}
-                >
-                  Incertidumbre {mensaje.incertidumbre}
-                </span>
+          return (
+            <article
+              key={mensaje.id}
+              className={`rounded-lg px-3 py-3 text-sm leading-6 ${
+                mensaje.rol === "user"
+                  ? "ml-6 bg-teal-soft"
+                  : "mr-1 border border-line bg-background"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                {anexo ? (
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    {/* Badges de estado */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${confidenceClass[anexo.confianza]}`}
+                      >
+                        Confianza {anexo.confianza}
+                      </span>
+                      {anexo.abstencion ? (
+                        <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-950">
+                          Abstención
+                        </span>
+                      ) : null}
+                      {anexo.coberturaMinima ? (
+                        <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                          Cobertura mínima
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Resumen */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-teal">
+                        Resumen
+                      </p>
+                      <p className="mt-0.5 text-sm leading-5 text-foreground">{anexo.resumen}</p>
+                    </div>
+
+                    {/* Territorio y periodo */}
+                    <p className="text-xs text-muted">
+                      <span className="font-semibold text-foreground">Territorio y periodo: </span>
+                      {anexo.territorioYPeriodo}
+                    </p>
+
+                    {/* Evidencia */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                        Evidencia ({anexo.evidencia.length})
+                      </p>
+                      {anexo.evidencia.length > 0 ? (
+                        <ul className="mt-1 space-y-1 text-xs text-muted">
+                          {anexo.evidencia.map((item) => (
+                            <li
+                              key={item.id}
+                              className="rounded-md border border-line bg-white px-2.5 py-1.5"
+                            >
+                              <span className="font-mono text-[11px] font-semibold text-teal">
+                                [{item.id}]
+                              </span>{" "}
+                              <span className="font-semibold text-foreground">{item.titulo}</span>
+                              <span className="block text-[11px] text-muted">
+                                {item.fuente} · {item.fecha} · v{item.version} · {item.nivel}
+                                {item.demo ? " · Datos de demostración" : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-0.5 text-xs text-muted">
+                          Sin fuentes verificadas sobre el umbral mínimo.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Interpretación */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                        Interpretación
+                      </p>
+                      <p className="mt-0.5 text-xs leading-5 text-foreground">
+                        {anexo.interpretacion}
+                      </p>
+                    </div>
+
+                    {/* Incertidumbre y limitaciones */}
+                    <div className="rounded-md bg-amber-50/80 px-2.5 py-2 text-xs leading-5 text-amber-950">
+                      <p className="text-[11px] font-bold uppercase tracking-wide">
+                        Incertidumbre y limitaciones
+                      </p>
+                      <p className="mt-0.5">{anexo.incertidumbreYLimitaciones}</p>
+                    </div>
+
+                    {/* Acción sugerida */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                        Acción sugerida
+                      </p>
+                      <p className="mt-0.5 text-xs leading-5 text-foreground">
+                        {anexo.accionSugerida}
+                      </p>
+                    </div>
+
+                    {/* Protección */}
+                    {modoTecnico || anexo.abstencion ? (
+                      <p className="border-t border-line pt-2 text-[11px] leading-4 text-muted">
+                        <span className="font-semibold text-foreground">Protección: </span>
+                        {anexo.proteccion}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-line">{textoVisible(mensaje)}</p>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => void guardarComoNota(mensaje)}
-                  className="rounded-md border border-line bg-white px-2.5 py-1 text-xs font-semibold text-teal hover:bg-teal-soft"
+                  onClick={() => speakText(mensaje.id, textoVisible(mensaje))}
+                  disabled={!speakerSupported}
+                  aria-pressed={speakingId === mensaje.id}
+                  aria-label={speakingId === mensaje.id ? "Detener lectura" : "Leer mensaje"}
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line ${
+                    speakingId === mensaje.id
+                      ? "bg-teal text-white"
+                      : "bg-surface text-foreground hover:bg-background"
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
                 >
-                  {savedNoticeId === mensaje.id ? "Guardada en Mis notas ✓" : "Guardar nota"}
+                  <SpeakerIcon />
                 </button>
               </div>
-            ) : null}
 
-            {mensaje.rol === "assistant" && mensaje.fuentes.length > 0 ? (
-              <ul className="mt-2 list-disc pl-4 text-xs text-muted">
-                {mensaje.fuentes.map((fuente) => (
-                  <li key={fuente}>{fuente}</li>
-                ))}
-              </ul>
-            ) : null}
-          </article>
-        ))}
+              {mensaje.rol === "assistant" ? (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                  {!anexo ? (
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${confidenceClass[confianza]}`}
+                    >
+                      Confianza {confianza}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted">{anexo.proteccion}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void guardarComoNota(mensaje)}
+                    className="min-h-[36px] rounded-md border border-line bg-white px-2.5 py-1 text-xs font-semibold text-teal hover:bg-teal-soft"
+                  >
+                    {savedNoticeId === mensaje.id ? "Guardada en Mis notas ✓" : "Guardar nota"}
+                  </button>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
 
         {pending ? (
-          <p className="text-xs font-medium text-muted">Consultando corpus de {territorio.nombre}…</p>
+          <p className="text-xs font-medium text-muted">
+            Consultando corpus verificado de {territorio.nombre}…
+          </p>
         ) : null}
       </div>
 
@@ -332,7 +467,7 @@ export function ChatAssistant() {
             key={prompt}
             type="button"
             onClick={() => void enviar(prompt)}
-            className="shrink-0 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-foreground hover:border-teal hover:text-teal"
+            className="min-h-[36px] shrink-0 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-foreground hover:border-teal hover:text-teal"
           >
             {prompt}
           </button>

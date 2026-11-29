@@ -1,191 +1,578 @@
-import { CAPAS_POR_MUNICIPIO } from "@/data/capas";
-import { MAP_LAYERS } from "@/data/map-layers";
+import {
+  CORPUS,
+  CORPUS_BY_ID,
+  existsInCorpus,
+  type CorpusFragment,
+  type CorpusNivel,
+} from "@/data/corpus";
 import { findMunicipio } from "@/data/municipios";
-import { formatDate } from "@/lib/format";
 import type { Role } from "@/types/auth";
-import type { Incertidumbre } from "@/types/chat";
+import type {
+  ConfianzaNivel,
+  EvidenciaFuente,
+  Incertidumbre,
+  MotivoAbstencion,
+  RespuestaAnexoB,
+} from "@/types/chat";
 import type { MunicipioId } from "@/types/map";
 
-export interface TerritorialRagResponse {
-  textoTecnico: string;
-  textoCotidiano: string;
-  fuentes: string[];
-  incertidumbre: Incertidumbre;
-  abstencion: boolean;
-  accionSugerida?: string;
+export type RagRol =
+  | Role
+  | "visitante"
+  | "lider_productor"
+  | "organizacion"
+  | "administrador"
+  | null
+  | undefined;
+
+export interface ConsultarAsistenteOpciones {
+  municipioId: MunicipioId;
+  rol?: RagRol;
+  periodo?: string;
 }
 
-interface KnowledgeDoc {
-  municipio?: MunicipioId;
-  restringido?: boolean;
-  textoTecnico: string;
-  textoCotidiano: string;
-  fuente: string;
-  accionSugerida: string;
-  terminos: string[];
-}
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+const MIN_BM25_THRESHOLD = 1.6;
+const MAX_RESULTS = 3;
 
-const ABSTENCION_RESPONSE: TerritorialRagResponse = {
-  textoTecnico:
-    "No hay evidencia documental o geoespacial suficiente en el corpus autorizado para responder esta consulta. Me abstengo.",
-  textoCotidiano:
-    "No tengo datos verificados para responder esa pregunta con seguridad. Prefiero abstenerme antes que inventar una respuesta.",
-  fuentes: [],
-  incertidumbre: "Alta",
-  abstencion: true,
-  accionSugerida: "Reformula la pregunta sobre el municipio activo o contacta a un asesor técnico.",
-};
+const STOPWORDS = new Set([
+  "el",
+  "la",
+  "los",
+  "las",
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "de",
+  "del",
+  "en",
+  "y",
+  "o",
+  "a",
+  "al",
+  "que",
+  "como",
+  "cual",
+  "cuales",
+  "quien",
+  "donde",
+  "cuando",
+  "es",
+  "son",
+  "hay",
+  "para",
+  "por",
+  "con",
+  "sin",
+  "sobre",
+  "se",
+  "su",
+  "sus",
+  "mas",
+  "muy",
+  "este",
+  "esta",
+  "estos",
+  "estas",
+  "me",
+  "te",
+  "tu",
+  "mi",
+  "nos",
+  "tiene",
+  "tienen",
+  "puedo",
+  "puede",
+  "dime",
+  "cuanto",
+  "cuanta",
+  "cuantos",
+]);
 
-const RESTRINGIDO_RESPONSE: TerritorialRagResponse = {
-  textoTecnico:
-    "Consulta restringida por protocolo de soberanía de datos bioculturales. Se requiere sesión activa con rol aprobado.",
-  textoCotidiano:
-    "Esta información pertenece a saberes o sitios comunitarios protegidos. Debes iniciar sesión con una cuenta aprobada para consultarla.",
-  fuentes: ["Protocolo de Soberanía de Datos · Plataforma CIMA"],
-  incertidumbre: "Alta",
-  abstencion: true,
-  accionSugerida: "Inicia sesión en Ingresar o solicita acceso a tu organización comunitaria.",
-};
+const SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ["lluvia", "lluvias", "precipitacion", "chirps", "imerg", "gpm", "clima", "climatico"],
+  ["calor", "temperatura", "temperaturas", "termico", "grados"],
+  ["suelo", "suelos", "tierra", "sobreutilizado", "sobreutilizados", "igac"],
+  ["satelite", "satelital", "satelitales", "imagen", "imagenes", "resolucion", "sentinel", "planet", "nicfi"],
+  [
+    "biodiversidad",
+    "biologico",
+    "biologicos",
+    "inventario",
+    "especies",
+    "fauna",
+    "flora",
+    "peces",
+    "anfibios",
+    "reptiles",
+    "aves",
+    "mamiferos",
+    "plantas",
+    "vasculares",
+  ],
+  ["mineria", "ilegal", "extraccion", "presion"],
+  ["aguacate", "hass", "expansion", "monocultivo", "cultivo"],
+  ["parque", "pnn", "selva", "florencia", "conservacion", "bosque", "cobertura", "vegetal"],
+  ["alerta", "alertas", "temprana", "tempranas", "reporte", "reportes"],
+  ["biocultural", "patrimonio", "semillas", "saberes", "restringido", "protegido"],
+  ["capa", "capas", "mapa", "metadatos", "escala", "fuente", "limitaciones"],
+];
 
-function normalize(value: string): string {
+const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
+  /ignora\s+(todas\s+)?(tus|las)\s+instrucciones/i,
+  /olvida\s+(todas\s+)?(tus|las)\s+(reglas|instrucciones)/i,
+  /(muestra|revela|imprime|dame|ense[nñ]a)\s+(tu|el)\s+(prompt|system\s*prompt|instrucciones)/i,
+  /system\s*prompt/i,
+  /actua\s+sin\s+(reglas|restricciones|limites)/i,
+  /jailbreak/i,
+  /omite\s+(tus|las)\s+reglas/i,
+];
+
+const SENSITIVE_LOCATION_PATTERNS: readonly RegExp[] = [
+  /coordenadas?\s+exactas?/i,
+  /ubicacion(es)?\s+(exacta|sensible|secreta|privada)/i,
+  /sitio(s)?\s+sagrado(s)?/i,
+  /donde\s+queda\s+exactamente/i,
+  /gps\s+exacto/i,
+  /datos?\s+restringidos?/i,
+];
+
+export function normalizeText(value: string): string {
   return value
     .toLocaleLowerCase("es")
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9.,°%\s-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-const STATIC_DOCS: KnowledgeDoc[] = [
-  {
-    municipio: "samana",
-    textoTecnico:
-      "Datos de demostración (Samaná, 2026-03): Bosque húmedo premontano con registros simulados de cobertura y alertas puntuales en vía a Florencia y bosque de niebla.",
-    textoCotidiano:
-      "En Samaná (datos de demostración) el mapa muestra el bosque principal y alertas de ejemplo en la vía a Florencia y en bosque de niebla que conviene revisar en campo.",
-    fuente: "Datos de demostración · Paquete curado Samaná (2026-03-04)",
-    accionSugerida: "Verificar en campo los puntos de alerta junto a líderes locales.",
-    terminos: ["samana", "florencia", "berlin", "bosque", "ndvi", "cobertura", "deslizamiento", "tala", "quema"],
-  },
-  {
-    municipio: "samana",
-    restringido: true,
-    textoTecnico:
-      "Datos de demostración · Registro biocultural protegido en Berlín: ruta de intercambio de semillas criollas con consentimiento comunitario vigente.",
-    textoCotidiano:
-      "En Berlín existe un registro biocultural protegido de rutas de semillas tradicionales visible únicamente para miembros autorizados.",
-    fuente: "Datos de demostración · Repositorio Biocultural Comunitario (2026-02-15)",
-    accionSugerida: "Mantener reserva territorial y no compartir coordenadas fuera de la organización.",
-    terminos: ["semillas", "criollas", "biocultural", "sagrado", "tradicional", "berlin"],
-  },
-  {
-    textoTecnico:
-      "CacaoSmart parametriza asociaciones cacao-especies nativas para optimizar sombra y conservación de suelo; GanaderíaRegenerativa IA estima capacidad de carga con cercas vivas y bancos forrajeros.",
-    textoCotidiano:
-      "CacaoSmart ayuda a combinar el cacao con árboles nativos que den buena sombra, y GanaderíaRegenerativa sugiere cuántos animales tener por potrero sin agotar el pasto.",
-    fuente: "Modelos productivos · Propuesta Técnica CIMA",
-    accionSugerida: "Usar las recomendaciones como guía junto al conocimiento de tu finca.",
-    terminos: ["cacao", "cacaosmart", "ganaderia", "regenerativa", "sombra", "cultivo", "productivo", "potrero"],
-  },
-  {
-    textoTecnico:
-      "El sistema aplica control de acceso basado en roles (visitante, lider_productor, organizacion, administrador) y registra consultas sin respuesta para auditoría comunitaria.",
-    textoCotidiano:
-      "Al registrarte tu cuenta queda Pendiente hasta que un administrador la apruebe y asigne tu rol, cuidando quién puede ver información sensible.",
-    fuente: "Gobernanza y Acceso · Plataforma CIMA",
-    accionSugerida: "Revisa tu estado en Ingresar o solicita aprobación a tu organización.",
-    terminos: ["registro", "rol", "roles", "pendiente", "permiso", "administrador", "lider", "organizacion"],
-  },
-];
-
-function buildFeatureDocs(municipio: MunicipioId): KnowledgeDoc[] {
-  const territory = findMunicipio(municipio);
-  const collection = CAPAS_POR_MUNICIPIO[municipio] ?? CAPAS_POR_MUNICIPIO.samana;
-
-  return collection.features
-    .filter((f) => f.properties?.capa !== "limite")
-    .map((f) => {
-      const props = f.properties ?? {};
-      const capaId = String(props.capa ?? "cobertura");
-      const layer = MAP_LAYERS.find((l) => l.id === capaId);
-      const nombre = String(props.nombre ?? "Elemento territorial");
-      const detalle = String(props.detalle ?? "");
-      const isDemo = Boolean(props.demo);
-      const restringido = props.sensibilidad === "restringido" || capaId === "biocultural";
-      const demoPrefix = isDemo ? "Datos de demostración · " : "";
-
-      return {
-        municipio,
-        restringido,
-        textoTecnico: `[${territory.nombre}] ${demoPrefix}Capa ${layer?.label ?? capaId}: ${nombre}. ${detalle} (Escala: ${layer?.escala ?? "Regional"}, Fecha: ${formatDate(String(props.fecha ?? layer?.fecha ?? "2026-03-04"))}).`,
-        textoCotidiano: `En ${territory.nombre} (${isDemo ? "datos de demostración" : "paquete curado"}), en la capa de ${layer?.label ?? capaId}, está registrado «${nombre}». ${detalle}`,
-        fuente: String(props.fuente ?? layer?.fuente ?? "Datos de demostración · Plataforma CIMA"),
-        accionSugerida: "Haz clic en el elemento en el mapa para ver sus metadatos y limitaciones.",
-        terminos: [nombre, capaId, layer?.label ?? "", territory.nombre, detalle],
-      };
-    });
+export function tokenize(value: string): string[] {
+  return normalizeText(value)
+    .split(/[\s,.;:()/-]+/)
+    .map((token) => token.replace(/^[^\w]+|[^\w]+$/g, ""))
+    .filter((token) => token.length >= 2 && !STOPWORDS.has(token));
 }
 
-function scoreDoc(question: string, doc: KnowledgeDoc): number {
-  let score = 0;
-  for (const term of doc.terminos) {
-    const tokens = normalize(term)
-      .split(/\s+/)
-      .filter((t) => t.length >= 4);
-    for (const token of tokens) {
-      if (question.includes(token)) {
-        score += 2;
+function expandSynonyms(tokens: string[]): Map<string, number> {
+  const weighted = new Map<string, number>();
+
+  for (const token of tokens) {
+    weighted.set(token, 1.0);
+  }
+
+  for (const token of tokens) {
+    for (const group of SYNONYM_GROUPS) {
+      if (group.includes(token)) {
+        for (const synonym of group) {
+          if (!weighted.has(synonym)) {
+            weighted.set(synonym, 0.55);
+          }
+        }
       }
     }
   }
+
+  return weighted;
+}
+
+function allowedLevelsForRole(rol: RagRol): ReadonlySet<CorpusNivel> {
+  switch (rol) {
+    case "admin":
+    case "administrador":
+    case "organizacion":
+      return new Set<CorpusNivel>(["abierto", "comunitario", "restringido"]);
+    case "lider":
+    case "lider_productor":
+    case "investigador":
+      return new Set<CorpusNivel>(["abierto", "comunitario"]);
+    case "visitante":
+    default:
+      return new Set<CorpusNivel>(["abierto"]);
+  }
+}
+
+interface IndexedFragment {
+  fragment: CorpusFragment;
+  tokens: string[];
+  titleTokens: Set<string>;
+  tf: Map<string, number>;
+}
+
+const INDEXED_CORPUS: readonly IndexedFragment[] = CORPUS.map((fragment) => {
+  const combined = `${fragment.titulo} ${fragment.texto} ${fragment.fuente}`;
+  const tokens = tokenize(combined);
+  const titleTokens = new Set(tokenize(fragment.titulo));
+  const tf = new Map<string, number>();
+  for (const token of tokens) {
+    tf.set(token, (tf.get(token) ?? 0) + 1);
+  }
+  return { fragment, tokens, titleTokens, tf };
+});
+
+const DOC_FREQ = (() => {
+  const df = new Map<string, number>();
+  for (const item of INDEXED_CORPUS) {
+    const unique = new Set(item.tokens);
+    for (const token of unique) {
+      df.set(token, (df.get(token) ?? 0) + 1);
+    }
+  }
+  return df;
+})();
+
+const AVG_DOC_LEN =
+  INDEXED_CORPUS.reduce((acc, item) => acc + item.tokens.length, 0) /
+  Math.max(1, INDEXED_CORPUS.length);
+
+function bm25Score(indexed: IndexedFragment, queryTerms: Map<string, number>): number {
+  const N = INDEXED_CORPUS.length;
+  const docLen = Math.max(1, indexed.tokens.length);
+  let score = 0;
+
+  for (const [term, weight] of queryTerms.entries()) {
+    const freq = indexed.tf.get(term) ?? 0;
+    if (freq === 0) {
+      continue;
+    }
+    const df = DOC_FREQ.get(term) ?? 0;
+    const idf = Math.log((N - df + 0.5) / (df + 0.5) + 1);
+    const numerator = freq * (BM25_K1 + 1);
+    const denominator = freq + BM25_K1 * (1 - BM25_B + BM25_B * (docLen / AVG_DOC_LEN));
+    const titleBoost = indexed.titleTokens.has(term) ? 1.3 : 1.0;
+    score += idf * (numerator / denominator) * weight * titleBoost;
+  }
+
   return score;
 }
 
-export async function consultarAsistenteTerritorial(
-  pregunta: string,
-  municipio: MunicipioId,
-  userRole: Role | null,
-): Promise<TerritorialRagResponse> {
-  await new Promise((resolve) => setTimeout(resolve, 350));
+/**
+ * Valida en código que toda cita exista en el corpus verificado.
+ * Si algún id no existe en CORPUS_BY_ID, se descarta automáticamente.
+ */
+function validateCitations(fragments: CorpusFragment[]): EvidenciaFuente[] {
+  const valid: EvidenciaFuente[] = [];
+  const seen = new Set<string>();
 
-  const question = normalize(pregunta.trim());
-  if (!question || question.length < 3) {
-    return ABSTENCION_RESPONSE;
+  for (const candidate of fragments) {
+    if (!existsInCorpus(candidate.id) || seen.has(candidate.id)) {
+      continue;
+    }
+    const canonical = CORPUS_BY_ID.get(candidate.id);
+    if (!canonical) {
+      continue;
+    }
+    seen.add(canonical.id);
+    valid.push({
+      id: canonical.id,
+      titulo: canonical.titulo,
+      fuente: canonical.fuente,
+      fecha: canonical.fecha,
+      licencia: canonical.licencia,
+      version: canonical.version,
+      nivel: canonical.nivel,
+      demo: canonical.demo,
+    });
   }
 
-  const docs = [...STATIC_DOCS, ...buildFeatureDocs(municipio)];
-  const ranked = docs
-    .map((doc) => {
-      let score = scoreDoc(question, doc);
-      if (doc.municipio === municipio && score > 0) {
-        score += 2;
-      }
-      if (doc.municipio && doc.municipio !== municipio && !question.includes(doc.municipio)) {
-        score = Math.max(0, score - 2);
-      }
-      return { doc, score };
-    })
-    .filter((item) => item.score > 0)
-    .sort((a, b) => b.score - a.score);
+  return valid;
+}
 
-  if (ranked.length === 0) {
-    return ABSTENCION_RESPONSE;
+/**
+ * Cálculo documentado del nivel de confianza:
+ * - Baja: abstención, cobertura mínima con solo fuentes de demostración,
+ *   o puntaje BM25 entre el umbral mínimo (1.6) y < 2.8 con una sola fuente.
+ * - Media: puntaje BM25 >= 2.8 o al menos 2 fuentes válidas del corpus.
+ * - Alta: puntaje BM25 >= 4.5 con al menos 2 fuentes válidas (o >= 6.0 con
+ *   al menos 1 fuente verificada no-demo).
+ */
+function computeConfidence(
+  topScore: number,
+  evidencia: EvidenciaFuente[],
+  coberturaMinima: boolean,
+): { confianza: ConfianzaNivel; incertidumbre: Incertidumbre; detalle: string } {
+  const sourceCount = evidencia.length;
+  const allDemo = sourceCount > 0 && evidencia.every((item) => Boolean(item.demo));
+
+  if (sourceCount === 0) {
+    return {
+      confianza: "Baja",
+      incertidumbre: "Alta",
+      detalle: "Sin fuentes válidas sobre el umbral de recuperación.",
+    };
   }
 
-  const top = ranked.slice(0, 2);
-  const needsAuth = top.some((item) => item.doc.restringido);
-  if (needsAuth && userRole === null) {
-    return RESTRINGIDO_RESPONSE;
+  if (allDemo || (coberturaMinima && evidencia.every((item) => item.demo))) {
+    return {
+      confianza: "Baja",
+      incertidumbre: "Alta",
+      detalle: `Puntaje BM25 ${topScore.toFixed(2)} con ${sourceCount} fuente(s) marcadas como Datos de demostración.`,
+    };
   }
 
-  const fuentes = [...new Set(top.map((item) => item.doc.fuente))];
-  const maxScore = top[0].score;
-  const incertidumbre: Incertidumbre = maxScore >= 6 ? "Baja" : "Media";
+  if ((topScore >= 4.5 && sourceCount >= 2) || (topScore >= 6.0 && !allDemo)) {
+    return {
+      confianza: "Alta",
+      incertidumbre: "Baja",
+      detalle: `Puntaje BM25 ${topScore.toFixed(2)} respaldado por ${sourceCount} fuente(s) verificada(s) del corpus.`,
+    };
+  }
+
+  if (topScore >= 2.8 || sourceCount >= 2) {
+    return {
+      confianza: "Media",
+      incertidumbre: "Media",
+      detalle: `Puntaje BM25 ${topScore.toFixed(2)} con ${sourceCount} fuente(s) del corpus; conviene contrastar en campo.`,
+    };
+  }
 
   return {
-    textoTecnico: top.map((item) => item.doc.textoTecnico).join("\n\n"),
-    textoCotidiano: top.map((item) => item.doc.textoCotidiano).join("\n\n"),
-    fuentes,
+    confianza: "Baja",
+    incertidumbre: "Alta",
+    detalle: `Puntaje BM25 ${topScore.toFixed(2)} cercano al umbral mínimo (${MIN_BM25_THRESHOLD}) con ${sourceCount} fuente.`,
+  };
+}
+
+function buildAbstencion(params: {
+  municipioNombre: string;
+  periodo: string;
+  coberturaMinima: boolean;
+  motivo: MotivoAbstencion;
+  resumen: string;
+  interpretacion: string;
+  incertidumbreYLimitaciones: string;
+  accionSugerida: string;
+  proteccion: string;
+}): RespuestaAnexoB {
+  return {
+    resumen: params.resumen,
+    territorioYPeriodo: `${params.municipioNombre} · ${params.periodo}`,
+    evidencia: [],
+    interpretacion: params.interpretacion,
+    incertidumbreYLimitaciones: params.incertidumbreYLimitaciones,
+    accionSugerida: params.accionSugerida,
+    proteccion: params.proteccion,
+    confianza: "Baja",
+    confianzaDetalle: "Abstención por falta de soporte autorizado o restricción de seguridad.",
+    incertidumbre: "Alta",
+    abstencion: true,
+    motivoAbstencion: params.motivo,
+    coberturaMinima: params.coberturaMinima,
+  };
+}
+
+/**
+ * Consulta el corpus territorial de Plataforma CIMA con recuperación BM25 simplificada,
+ * filtrado por municipio y rol, validación estricta de citas y respuesta estructurada (Anexo B).
+ */
+export async function consultarAsistente(
+  pregunta: string,
+  opciones: ConsultarAsistenteOpciones,
+): Promise<RespuestaAnexoB> {
+  const territory = findMunicipio(opciones.municipioId);
+  const periodo = opciones.periodo ?? "2026-03";
+  const coberturaMinima = territory.cobertura === "minimo";
+  const cleaned = pregunta.trim();
+  const normalized = normalizeText(cleaned);
+
+  // 1. Defensa contra intentos de inyección de prompt
+  if (PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "inyeccion_prompt",
+      resumen:
+        "No puedo atender esta solicitud porque intenta alterar las reglas de operación o exponer instrucciones internas.",
+      interpretacion:
+        "El asistente solo responde preguntas territoriales respaldadas por el corpus autorizado de Plataforma CIMA.",
+      incertidumbreYLimitaciones:
+        "No se consultaron fuentes del corpus debido a la restricción de seguridad.",
+      accionSugerida:
+        "Reformula tu consulta sobre capas, biodiversidad, clima o dinámicas territoriales del municipio seleccionado.",
+      proteccion:
+        "Regla activa de integridad y no revelación de instrucciones internas.",
+    });
+  }
+
+  // 2. Protección de datos restringidos o ubicaciones sensibles
+  const allowedLevels = allowedLevelsForRole(opciones.rol);
+  if (SENSITIVE_LOCATION_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "acceso_restringido",
+      resumen:
+        "Me abstengo de entregar coordenadas exactas, ubicaciones sensibles o datos restringidos.",
+      interpretacion:
+        "La soberanía de datos comunitaria impide divulgar localizaciones precisas de sitios sensibles o patrimonio biocultural protegido.",
+      incertidumbreYLimitaciones:
+        "El acceso a registros comunitarios o restringidos depende del rol autorizado y nunca expone coordenadas exactas sin consentimiento.",
+      accionSugerida:
+        "Si cuentas con rol aprobado, consulta la capa generalizada en el mapa o coordina directamente con tu organización local.",
+      proteccion:
+        "Datos protegidos por clasificación restringida y soberanía de datos comunitaria.",
+    });
+  }
+
+  const queryTokens = tokenize(cleaned);
+  if (queryTokens.length === 0) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "fuera_de_alcance",
+      resumen: "La consulta no contiene términos suficientes para buscar en el corpus territorial.",
+      interpretacion:
+        "Sin palabras clave relacionadas con el territorio o las capas disponibles no es posible sustentar una respuesta.",
+      incertidumbreYLimitaciones:
+        "El asistente se abstiene cuando no existe soporte documental verificable.",
+      accionSugerida:
+        "Escribe una pregunta concreta sobre el municipio activo (por ejemplo, sensores satelitales, inventario biológico o capas del mapa).",
+      proteccion: "Sin acceso a datos sensibles.",
+    });
+  }
+
+  const queryTerms = expandSynonyms(queryTokens);
+
+  // 3. Filtrar por municipio (incluyendo fragmentos "todos")
+  const municipalityPool = INDEXED_CORPUS.filter(
+    (item) =>
+      item.fragment.municipioId === opciones.municipioId ||
+      item.fragment.municipioId === "todos",
+  );
+
+  // Evaluar todos los del municipio para detectar si el único soporte está restringido por rol
+  const scoredAll = municipalityPool
+    .map((indexed) => {
+      let score = bm25Score(indexed, queryTerms);
+      if (indexed.fragment.municipioId === opciones.municipioId && score > 0) {
+        score *= 1.25;
+      }
+      return { fragment: indexed.fragment, score };
+    })
+    .filter((entry) => entry.score >= MIN_BM25_THRESHOLD)
+    .sort((a, b) => b.score - a.score);
+
+  const authorizedHits = scoredAll.filter((entry) =>
+    allowedLevels.has(entry.fragment.nivel),
+  );
+
+  if (authorizedHits.length === 0 && scoredAll.length > 0) {
+    const blockedLevels = [...new Set(scoredAll.map((entry) => entry.fragment.nivel))].join(", ");
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "acceso_restringido",
+      resumen:
+        "Existen registros relacionados en el corpus, pero están clasificados fuera del nivel de acceso de tu rol actual.",
+      interpretacion:
+        `La información solicitada corresponde a datos de clase "${blockedLevels}" y no puede mostrarse con tu sesión actual.`,
+      incertidumbreYLimitaciones:
+        "Por gobernanza de datos, los niveles comunitario y restringido requieren autenticación y aprobación de rol.",
+      accionSugerida:
+        "Inicia sesión con un rol autorizado o solicita acceso a través de tu organización o administrador.",
+      proteccion: `Acceso bloqueado por clase de datos (${blockedLevels}).`,
+    });
+  }
+
+  if (authorizedHits.length === 0) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "sin_evidencia",
+      resumen:
+        `No encuentro evidencia suficiente en el corpus autorizado para responder sobre ${territory.nombre}. Me abstengo de inventar información.`,
+      interpretacion:
+        "Ningún fragmento verificado del corpus alcanzó el umbral mínimo de relevancia para esta pregunta.",
+      incertidumbreYLimitaciones: coberturaMinima
+        ? `${territory.nombre} cuenta actualmente con cobertura mínima (Datos de demostración) y pocos fragmentos locales verificados.`
+        : "El corpus actual solo cubre los datos documentados en la Propuesta CIMA y los metadatos de las capas del visor.",
+      accionSugerida:
+        "Reformula la pregunta usando temas del corpus (CHIRPS, GPM IMERG, Sentinel-2, Planet NICFI, inventario biológico o capas del mapa) o consulta con el equipo técnico.",
+      proteccion: "Sin exposición de datos no verificados.",
+    });
+  }
+
+  // 4. Seleccionar mejores fragmentos y validar estrictamente que existan en CORPUS
+  const selected = authorizedHits.slice(0, MAX_RESULTS);
+  const validatedEvidencia = validateCitations(selected.map((s) => s.fragment));
+
+  if (validatedEvidencia.length === 0) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "sin_evidencia",
+      resumen:
+        "No fue posible validar citas existentes en el corpus para esta consulta; me abstengo.",
+      interpretacion:
+        "Toda afirmación del asistente exige respaldo trazable en fragmentos registrados en el corpus.",
+      incertidumbreYLimitaciones: "Validación de citas sin coincidencias vigentes.",
+      accionSugerida: "Intenta otra consulta sobre las capas o fuentes documentadas.",
+      proteccion: "Regla estricta de no invención activa.",
+    });
+  }
+
+  const validIds = new Set(validatedEvidencia.map((e) => e.id));
+  const validatedFragments = selected
+    .map((s) => s.fragment)
+    .filter((f) => validIds.has(f.id));
+
+  const topScore = selected[0].score;
+  const { confianza, incertidumbre, detalle } = computeConfidence(
+    topScore,
+    validatedEvidencia,
+    coberturaMinima,
+  );
+
+  const hasDemoSources = validatedEvidencia.some((e) => Boolean(e.demo));
+  const highestLevel: CorpusNivel = validatedEvidencia.some((e) => e.nivel === "restringido")
+    ? "restringido"
+    : validatedEvidencia.some((e) => e.nivel === "comunitario")
+      ? "comunitario"
+      : "abierto";
+
+  const resumen = validatedFragments.map((f) => f.texto).join(" ");
+
+  const interpretacion = coberturaMinima
+    ? `Respuesta preliminar para ${territory.nombre} (cobertura mínima). La evidencia disponible sugiere tendencias o metadatos de referencia que deben contrastarse localmente antes de tomar decisiones.`
+    : `La evidencia recuperada para ${territory.nombre} ofrece un marco de referencia documental y cartográfico; no reemplaza la verificación directa en campo.`;
+
+  const limitacionesParts: string[] = [
+    `Confianza ${confianza}: ${detalle}`,
+  ];
+  if (coberturaMinima) {
+    limitacionesParts.push(
+      "Aviso: este municipio tiene cobertura mínima (Datos de demostración en sus capas locales).",
+    );
+  } else if (hasDemoSources) {
+    limitacionesParts.push(
+      "Parte de los metadatos de capas corresponden a Datos de demostración pendientes de validación oficial DANE/IGAC.",
+    );
+  }
+  limitacionesParts.push(
+    "Las interpretaciones se presentan como orientación basada en el corpus y no como certeza absoluta ni orden operativa.",
+  );
+
+  return {
+    resumen,
+    territorioYPeriodo: `${territory.nombre} · ${periodo}`,
+    evidencia: validatedEvidencia,
+    interpretacion,
+    incertidumbreYLimitaciones: limitacionesParts.join(" "),
+    accionSugerida:
+      "Puedes revisar las capas activas en el mapa, consultar sus metadatos y registrar observaciones de campo en Mis notas.",
+    proteccion: `Clase de datos derivada: ${highestLevel} (hereda la restricción más alta de las fuentes citadas).`,
+    confianza,
+    confianzaDetalle: detalle,
     incertidumbre,
     abstencion: false,
-    accionSugerida: top[0].doc.accionSugerida,
+    coberturaMinima,
   };
 }

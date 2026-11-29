@@ -1,3 +1,5 @@
+import type { ConfianzaNivel, RespuestaAnexoB } from "@/types/chat";
+
 export type RolChat = "user" | "assistant";
 
 export type IncertidumbreChat = "Baja" | "Media" | "Alta";
@@ -11,6 +13,8 @@ export interface MensajeChat {
   textoCotidiano: string;
   fuentes: string[];
   incertidumbre: IncertidumbreChat;
+  confianza?: ConfianzaNivel;
+  anexoB?: RespuestaAnexoB;
   estadoSincronizacion: EstadoSincronizacion;
 }
 
