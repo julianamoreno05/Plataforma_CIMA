@@ -99,7 +99,7 @@ export function SiteHeader() {
           <NavItem href="/notas" pathname={pathname}>Mis notas</NavItem>
           <NavItem href="/glosario" pathname={pathname}>Glosario</NavItem>
           <NavItem href="/archivos" pathname={pathname}>Archivos</NavItem>
-          {hydrated && session?.role === "admin" ? (
+          {hydrated && session?.role === "administrador" ? (
             <NavItem href="/admin" pathname={pathname}>Admin</NavItem>
           ) : null}
           {hydrated && !session ? (

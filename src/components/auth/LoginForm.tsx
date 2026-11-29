@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import {
   DEMO_ADMIN,
+  DEMO_LIDER,
   DEMO_PENDING_PASSWORD,
   DEMO_PENDING_USERS,
   useAuthStore,
@@ -42,7 +43,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push(result.role === "admin" ? "/admin" : "/");
+    router.push(result.role === "administrador" ? "/admin" : "/");
   }
 
   return (
@@ -56,7 +57,7 @@ export function LoginForm() {
             <p className="mt-2 text-sm text-muted">{session.nombre}</p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
-                href={session.role === "admin" ? "/admin" : "/"}
+                href={session.role === "administrador" ? "/admin" : "/"}
                 className="flex min-h-[48px] items-center rounded-[10px] bg-teal px-6 text-[17px] font-bold text-white no-underline hover:bg-teal-dark"
               >
                 Continuar
@@ -173,6 +174,9 @@ export function LoginForm() {
                 <p className="font-semibold text-foreground">Acceso de demostración</p>
                 <p className="mt-2">
                   Administrador: {DEMO_ADMIN.email} · {DEMO_ADMIN.password}
+                </p>
+                <p className="mt-1">
+                  Líder / Productor: {DEMO_LIDER.email} · {DEMO_LIDER.password}
                 </p>
                 <p className="mt-2">
                   Pendientes de ejemplo (contraseña {DEMO_PENDING_PASSWORD}; solo ingresan después

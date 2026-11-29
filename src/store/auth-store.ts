@@ -1,7 +1,12 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { StateStorage } from "zustand/middleware";
-import type { PlatformUser, Role, SessionUser } from "@/types/auth";
+import {
+  normalizeLegacyRole,
+  type PlatformUser,
+  type Role,
+  type SessionUser,
+} from "@/types/auth";
 
 /**
  * Sesión y directorio de la maqueta.
@@ -12,6 +17,12 @@ export const DEMO_ADMIN = {
   nombre: "Administración CIMA",
   email: "admin@cima.local",
   password: "admin123",
+} as const;
+
+export const DEMO_LIDER = {
+  nombre: "Líder Productor Demo",
+  email: "lider@cima.local",
+  password: "cima123",
 } as const;
 
 export const DEMO_PENDING_USERS = [
@@ -51,8 +62,17 @@ const seedUsers: PlatformUser[] = [
     email: DEMO_ADMIN.email,
     password: DEMO_ADMIN.password,
     status: "activo",
-    role: "admin",
+    role: "administrador",
     createdAt: "2026-10-01T12:00:00.000Z",
+  },
+  {
+    id: "usr-lider",
+    nombre: DEMO_LIDER.nombre,
+    email: DEMO_LIDER.email,
+    password: DEMO_LIDER.password,
+    status: "activo",
+    role: "lider_productor",
+    createdAt: "2026-10-05T10:00:00.000Z",
   },
   {
     id: "usr-demo-1",
@@ -124,16 +144,19 @@ export const useAuthStore = create<AuthState>()(
           return { ok: false, reason: "pending" };
         }
 
+        const normalizedRole = normalizeLegacyRole(user.role) ?? user.role;
+
         set({
           session: {
             id: user.id,
             nombre: user.nombre,
             email: user.email,
-            role: user.role,
+            role: normalizedRole,
+            ambienteAutorizado: normalizedRole === "administrador",
           },
         });
 
-        return { ok: true, role: user.role };
+        return { ok: true, role: normalizedRole };
       },
       logout: () => set({ session: null }),
       approveUser: (userId, role) => {
@@ -159,6 +182,26 @@ export const useAuthStore = create<AuthState>()(
         users: state.users,
         session: state.session,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        // Migrar roles legacy ("admin", "lider", "investigador") al esquema canónico
+        state.users = state.users.map((u) => ({
+          ...u,
+          role: normalizeLegacyRole(u.role as string | null),
+        }));
+        if (state.session) {
+          const normalized = normalizeLegacyRole(state.session.role as string);
+          if (normalized) {
+            state.session = {
+              ...state.session,
+              role: normalized,
+              ambienteAutorizado: normalized === "administrador",
+            };
+          } else {
+            state.session = null;
+          }
+        }
+      },
     },
   ),
 );

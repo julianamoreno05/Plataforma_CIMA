@@ -28,7 +28,7 @@ export function AdminDashboard() {
   const closeModal = useCallback(() => setSelectedUserId(null), []);
 
   useEffect(() => {
-    if (!hydrated || session?.role !== "admin") return;
+    if (!hydrated || session?.role !== "administrador") return;
     getAuditDb()
       .entries.orderBy("createdAt")
       .reverse()
@@ -54,7 +54,7 @@ export function AdminDashboard() {
     );
   }
 
-  if (!session || session.role !== "admin") {
+  if (!session || session.role !== "administrador") {
     return <AdminAccessGate session={session} />;
   }
 
@@ -236,7 +236,7 @@ function AdminAccessGate({ session }: { session: SessionUser | null }) {
         <h1 className="mt-3 text-2xl font-semibold">Dashboard del Administrador</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
           {session
-            ? `Tu sesión tiene el rol ${roleLabel(session.role)}. Esta vista está reservada al rol Admin.`
+            ? `Tu sesión tiene el rol ${roleLabel(session.role)}. Esta vista está reservada al rol Administrador.`
             : "Inicia sesión con una cuenta de administrador para revisar solicitudes y asignar roles."}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
