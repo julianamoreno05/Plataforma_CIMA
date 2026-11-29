@@ -58,6 +58,7 @@ export function HomeView() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col">
+      <main className="flex-1">
       {/* Hero */}
       <section className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-10 px-4 py-10 sm:px-8 sm:py-14">
         <div className="min-w-0 flex-1 basis-[320px] sm:basis-[440px]">
@@ -158,6 +159,7 @@ export function HomeView() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* Footer */}
       <footer className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-3 px-8 py-6 text-sm text-muted">

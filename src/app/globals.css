@@ -40,6 +40,15 @@ body {
   background: #cce8e3;
 }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #D97706;
+  outline-offset: 2px;
+}
+
 .maplibregl-map,
 .maplibregl-canvas {
   width: 100%;
