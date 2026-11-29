@@ -1,5 +1,5 @@
 export const ROLE_OPTIONS = [
-  { value: "lider", label: "Líder" },
+  { value: "lider", label: "Líder / Productor" },
   { value: "investigador", label: "Investigador" },
   { value: "admin", label: "Admin" },
 ] as const;
@@ -13,6 +13,8 @@ export interface PlatformUser {
   nombre: string;
   email: string;
   password: string;
+  municipio?: string;
+  organizacion?: string;
   status: AccountStatus;
   role: Role | null;
   createdAt: string;

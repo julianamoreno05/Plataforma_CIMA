@@ -15,8 +15,8 @@ export const DEMO_ADMIN = {
 } as const;
 
 export const DEMO_PENDING_USERS = [
-  { nombre: "Ana Gómez", email: "ana.gomez@comunidad.org" },
-  { nombre: "Carlos Ruiz", email: "carlos.ruiz@uni.edu" },
+  { nombre: "Usuario Demo 1", email: "demo1@cima.local" },
+  { nombre: "Usuario Demo 2", email: "demo2@cima.local" },
 ] as const;
 
 export const DEMO_PENDING_PASSWORD = "cima123";
@@ -25,6 +25,8 @@ export interface RegisterInput {
   nombre: string;
   email: string;
   password: string;
+  municipio?: string;
+  organizacion?: string;
 }
 
 export type RegisterResult = { ok: true } | { ok: false; reason: "duplicate" };
@@ -53,7 +55,7 @@ const seedUsers: PlatformUser[] = [
     createdAt: "2026-10-01T12:00:00.000Z",
   },
   {
-    id: "usr-ana",
+    id: "usr-demo-1",
     nombre: DEMO_PENDING_USERS[0].nombre,
     email: DEMO_PENDING_USERS[0].email,
     password: DEMO_PENDING_PASSWORD,
@@ -62,7 +64,7 @@ const seedUsers: PlatformUser[] = [
     createdAt: "2026-10-20T15:30:00.000Z",
   },
   {
-    id: "usr-carlos",
+    id: "usr-demo-2",
     nombre: DEMO_PENDING_USERS[1].nombre,
     email: DEMO_PENDING_USERS[1].email,
     password: DEMO_PENDING_PASSWORD,
@@ -99,6 +101,8 @@ export const useAuthStore = create<AuthState>()(
           nombre: input.nombre.trim(),
           email,
           password: input.password,
+          municipio: input.municipio?.trim() || "Samaná",
+          organizacion: input.organizacion?.trim() || "Comunidad local",
           status: "pendiente",
           role: null,
           createdAt: new Date().toISOString(),

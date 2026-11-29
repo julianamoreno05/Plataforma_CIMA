@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { MUNICIPIOS } from "@/data/territorios";
 import { useAuthStore } from "@/store/auth-store";
 
 type FormValues = {
   nombre: string;
   email: string;
+  municipio: string;
+  organizacion: string;
   password: string;
   confirmPassword: string;
+  consentimiento: boolean;
 };
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -19,9 +23,11 @@ function validate(values: FormValues): FormErrors {
   if (!values.nombre.trim()) errors.nombre = "Escribe tu nombre.";
   if (!values.email.trim()) errors.email = "Escribe tu correo.";
   else if (!/\S+@\S+\.\S+/.test(values.email)) errors.email = "Correo inválido.";
+  if (!values.organizacion.trim()) errors.organizacion = "Indica tu organización o vereda.";
   if (!values.password) errors.password = "Escribe una contraseña.";
   else if (values.password.length < 6) errors.password = "Mínimo 6 caracteres.";
   if (values.confirmPassword !== values.password) errors.confirmPassword = "Las contraseñas no coinciden.";
+  if (!values.consentimiento) errors.consentimiento = "Debes aceptar el consentimiento de uso de datos.";
   return errors;
 }
 
@@ -31,12 +37,15 @@ export function RegisterForm() {
   const [values, setValues] = useState<FormValues>({
     nombre: "",
     email: "",
+    municipio: "Samaná",
+    organizacion: "",
     password: "",
     confirmPassword: "",
+    consentimiento: false,
   });
   const [errors, setErrors] = useState<FormErrors>({});
 
-  function update(field: keyof FormValues, value: string) {
+  function update<K extends keyof FormValues>(field: K, value: FormValues[K]) {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
@@ -51,6 +60,8 @@ export function RegisterForm() {
       nombre: values.nombre,
       email: values.email,
       password: values.password,
+      municipio: values.municipio,
+      organizacion: values.organizacion,
     });
 
     if (!result.ok) {
@@ -72,8 +83,9 @@ export function RegisterForm() {
           <p className="mt-3 text-sm leading-6 text-muted">
             Simulamos el envío del correo a{" "}
             <span className="font-semibold text-foreground">{submittedEmail}</span>. Tu cuenta
-            quedó en estado Pendiente. Cuando un administrador la apruebe y asigne un rol,
-            podrás iniciar sesión.
+            quedó en estado Pendiente para el municipio de{" "}
+            <span className="font-semibold text-foreground">{values.municipio}</span>. Cuando un
+            administrador la apruebe y asigne un rol, podrás iniciar sesión.
           </p>
           <Link
             href="/login"
@@ -87,16 +99,16 @@ export function RegisterForm() {
   }
 
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] justify-center px-8 py-10">
+    <main className="flex min-h-[calc(100vh-4rem)] justify-center px-6 py-10 md:px-8">
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="flex w-full max-w-[640px] flex-col gap-[18px] self-start rounded-2xl border border-line bg-white p-8"
+        className="flex w-full max-w-[640px] flex-col gap-[18px] self-start rounded-2xl border border-line bg-white p-6 md:p-8"
       >
         <div>
           <h1 className="text-[28px] font-bold">Crear cuenta</h1>
           <p className="mt-1 text-[15px] text-muted">
-            Cuéntanos quién eres para mostrarte lo que te sirve.
+            Cuéntanos quién eres y de qué territorio participas.
           </p>
         </div>
 
@@ -129,6 +141,41 @@ export function RegisterForm() {
               className={inputClass(errors.email)}
             />
             {errors.email ? <FieldError>{errors.email}</FieldError> : null}
+          </div>
+        </div>
+
+        {/* Row: Municipio + Organización */}
+        <div className="flex flex-wrap gap-4">
+          <div className="flex min-w-0 flex-1 basis-[220px] flex-col gap-1.5">
+            <label htmlFor="municipio" className="text-sm font-semibold">
+              Municipio
+            </label>
+            <select
+              id="municipio"
+              value={values.municipio}
+              onChange={(e) => update("municipio", e.target.value)}
+              className={inputClass()}
+            >
+              {MUNICIPIOS.map((m) => (
+                <option key={m.id} value={m.nombre}>
+                  {m.nombre}, Caldas
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-1.5">
+            <label htmlFor="organizacion" className="text-sm font-semibold">
+              Organización o comunidad
+            </label>
+            <input
+              id="organizacion"
+              type="text"
+              placeholder="Ej. ASORURAL, Semillas del Campo, Vigías…"
+              value={values.organizacion}
+              onChange={(e) => update("organizacion", e.target.value)}
+              className={inputClass(errors.organizacion)}
+            />
+            {errors.organizacion ? <FieldError>{errors.organizacion}</FieldError> : null}
           </div>
         </div>
 
@@ -165,6 +212,22 @@ export function RegisterForm() {
           {errors.confirmPassword ? <FieldError>{errors.confirmPassword}</FieldError> : null}
         </div>
 
+        {/* Consentimiento */}
+        <div>
+          <label className="flex items-start gap-2.5 rounded-xl border border-line bg-background p-3.5 text-sm leading-5">
+            <input
+              type="checkbox"
+              checked={values.consentimiento}
+              onChange={(e) => update("consentimiento", e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-teal"
+            />
+            <span>
+              Acepto el tratamiento ético de datos y los acuerdos comunitarios de soberanía de información territorial de la Plataforma CIMA.
+            </span>
+          </label>
+          {errors.consentimiento ? <FieldError>{errors.consentimiento}</FieldError> : null}
+        </div>
+
         <button
           type="submit"
           className="flex min-h-[48px] items-center justify-center rounded-[10px] bg-teal text-[17px] font-bold text-white hover:bg-teal-dark"
@@ -190,7 +253,7 @@ function inputClass(error?: string) {
 }
 
 function FieldError({ children }: { children: string }) {
-  return <p className="text-sm text-red-700">{children}</p>;
+  return <p className="mt-1 text-sm text-red-700">{children}</p>;
 }
 
 function MailIcon() {
