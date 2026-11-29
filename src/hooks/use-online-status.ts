@@ -2,29 +2,29 @@
 
 import { useEffect, useState } from "react";
 
-const LAST_SYNC_KEY = "cima:last-sync";
-const LAST_SYNC_EVENT = "cima:last-sync-updated";
+const LAST_CONNECTION_KEY = "cima:last-connection";
+const LAST_CONNECTION_EVENT = "cima:last-connection-updated";
 
-export function recordLastSyncNow(): string | null {
+export function recordLastConnectionNow(): string | null {
   if (typeof window === "undefined") {
     return null;
   }
   const iso = new Date().toISOString();
   try {
-    window.localStorage.setItem(LAST_SYNC_KEY, iso);
-    window.dispatchEvent(new CustomEvent(LAST_SYNC_EVENT, { detail: iso }));
+    window.localStorage.setItem(LAST_CONNECTION_KEY, iso);
+    window.dispatchEvent(new CustomEvent(LAST_CONNECTION_EVENT, { detail: iso }));
   } catch {
     // Ignore storage errors (private mode / quota)
   }
   return iso;
 }
 
-function readStoredLastSync(): string | null {
+function readStoredLastConnection(): string | null {
   if (typeof window === "undefined") {
     return null;
   }
   try {
-    return window.localStorage.getItem(LAST_SYNC_KEY);
+    return window.localStorage.getItem(LAST_CONNECTION_KEY);
   } catch {
     return null;
   }
@@ -50,43 +50,43 @@ export function useOnlineStatus(): boolean {
   return online;
 }
 
-export function useOnlineSyncStatus(): {
+export function useOnlineConnectionStatus(): {
   online: boolean;
-  lastSync: string | null;
+  lastConnection: string | null;
 } {
   const online = useOnlineStatus();
-  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [lastConnection, setLastConnection] = useState<string | null>(null);
 
   useEffect(() => {
-    const existing = readStoredLastSync();
+    const existing = readStoredLastConnection();
     if (navigator.onLine) {
-      const updated = recordLastSyncNow();
-      setLastSync(updated ?? existing);
+      const updated = recordLastConnectionNow();
+      setLastConnection(updated ?? existing);
     } else {
-      setLastSync(existing);
+      setLastConnection(existing);
     }
 
     function handleOnline() {
-      const updated = recordLastSyncNow();
+      const updated = recordLastConnectionNow();
       if (updated) {
-        setLastSync(updated);
+        setLastConnection(updated);
       }
     }
 
-    function handleSyncUpdated(event: Event) {
+    function handleConnectionUpdated(event: Event) {
       const customEvent = event as CustomEvent<string>;
       if (typeof customEvent.detail === "string") {
-        setLastSync(customEvent.detail);
+        setLastConnection(customEvent.detail);
       }
     }
 
     window.addEventListener("online", handleOnline);
-    window.addEventListener(LAST_SYNC_EVENT, handleSyncUpdated);
+    window.addEventListener(LAST_CONNECTION_EVENT, handleConnectionUpdated);
     return () => {
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener(LAST_SYNC_EVENT, handleSyncUpdated);
+      window.removeEventListener(LAST_CONNECTION_EVENT, handleConnectionUpdated);
     };
   }, []);
 
-  return { online, lastSync };
+  return { online, lastConnection };
 }

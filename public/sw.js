@@ -1,4 +1,6 @@
-const CACHE_NAME = "cima-v1";
+// subir el número en cada despliegue
+const CACHE_NAME = "cima-v2";
+const DATA_CACHE_NAME = "cima-data-v1";
 const OFFLINE_FALLBACK = "/offline.html";
 
 const PAGE_ROUTES = [
@@ -85,13 +87,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const allowedCaches = new Set([CACHE_NAME, DATA_CACHE_NAME]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => !allowedCaches.has(key))
             .map((key) => caches.delete(key)),
         ),
       )
@@ -99,8 +102,8 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE_NAME);
+async function cacheFirst(request, cacheName = CACHE_NAME) {
+  const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) {
     return cached;
@@ -163,9 +166,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for /_next/static/*, maplibre worker, icons, manifest, and .geojson
+  // Cache-first para GeoJSON en cima-data-v1
+  if (url.pathname.endsWith(".geojson")) {
+    event.respondWith(cacheFirst(request, DATA_CACHE_NAME));
+    return;
+  }
+
+  // Cache-first for /_next/static/*, maplibre worker, icons, manifest
   if (isCacheFirstAsset(url.pathname)) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(cacheFirst(request, CACHE_NAME));
     return;
   }
 

@@ -29,9 +29,9 @@ El Service Worker (`public/sw.js`) se registra únicamente en **producción** pa
    npm start
    ```
 2. Abre [http://localhost:3000/mapa](http://localhost:3000/mapa) en Chrome o Edge.
-3. Abre **DevTools → Application → Service Workers** y verifica que `/sw.js` esté activo (`activated and is running`) y que exista el caché `cima-v1` en **Cache Storage** con el *app shell*, las rutas principales y los assets de `/_next/static/*`.
-4. Verifica en el encabezado el indicador **En línea** junto a la fecha de **Última sinc.**.
-5. Abre **DevTools → Network**, marca la casilla **Offline** y confirma que el encabezado cambia inmediatamente a **Sin conexión** conservando la última fecha de sincronización.
+3. Abre **DevTools → Application → Service Workers** y verifica que `/sw.js` esté activo (`activated and is running`) y que exista el caché `cima-v2` en **Cache Storage** con el *app shell*, las rutas principales y los assets de `/_next/static/*`.
+4. Verifica en el encabezado el indicador **En línea** junto a la fecha de **Última conexión**.
+5. Abre **DevTools → Network**, marca la casilla **Offline** y confirma que el encabezado cambia inmediatamente a **Sin conexión** conservando la fecha de última conexión.
 6. Recarga (`F5` / `Ctrl+R`) cada una de las rutas y comprueba que abren sin errores en consola y con el mapa local + capas GeoJSON operativas:
    - `/`
    - `/mapa`

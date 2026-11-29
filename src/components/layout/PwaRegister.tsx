@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { recordLastSyncNow } from "@/hooks/use-online-status";
+import { recordLastConnectionNow } from "@/hooks/use-online-status";
 
 export function PwaRegister() {
   useEffect(() => {
@@ -16,7 +16,7 @@ export function PwaRegister() {
       .register("/sw.js", { scope: "/" })
       .then(() => {
         if (navigator.onLine) {
-          recordLastSyncNow();
+          recordLastConnectionNow();
         }
       })
       .catch(() => undefined);
