@@ -1,6 +1,8 @@
 "use client";
 
 import { MAP_LAYERS } from "@/data/map-layers";
+import { puede } from "@/lib/permisos";
+import type { RolUsuario } from "@/types/auth";
 import type { CoberturaNivel, LayerId } from "@/types/map";
 
 interface LayerControlProps {
@@ -8,7 +10,8 @@ interface LayerControlProps {
   selectedLayerId: LayerId | null;
   availableLayers: Set<LayerId>;
   cobertura: CoberturaNivel;
-  allowRestricted: boolean;
+  rol: RolUsuario;
+  ambienteAutorizado: boolean;
   onToggle: (layerId: LayerId) => void;
   onSelect: (layerId: LayerId) => void;
 }
@@ -18,12 +21,16 @@ export function LayerControl({
   selectedLayerId,
   availableLayers,
   cobertura,
-  allowRestricted,
+  rol,
+  ambienteAutorizado,
   onToggle,
   onSelect,
 }: LayerControlProps) {
+  // Solo se listan las capas autorizadas para el rol actual (las restringidas ni aparecen sin permiso)
   const layers = MAP_LAYERS.filter(
-    (layer) => availableLayers.has(layer.id) || (layer.sensibilidad === "restringido" && cobertura === "completo"),
+    (layer) =>
+      availableLayers.has(layer.id) &&
+      puede(rol, "ver", layer.sensibilidad, { ambienteAutorizado }),
   );
 
   return (
@@ -36,31 +43,25 @@ export function LayerControl({
       </h2>
       <ul className="mt-3 space-y-1.5 px-3">
         {layers.map((layer) => {
-          const restrictedLocked = layer.sensibilidad === "restringido" && !allowRestricted;
-          const visible = !restrictedLocked && visibility[layer.id];
+          const visible = visibility[layer.id];
           const selected = selectedLayerId === layer.id;
           return (
             <li key={layer.id}>
               <div
                 className={`flex items-center gap-2 rounded-md border-l-4 py-1 pr-2 pl-2 ${
                   selected ? "bg-teal-soft" : "hover:bg-background"
-                } ${restrictedLocked ? "opacity-70" : ""}`}
+                }`}
                 style={{ borderLeftColor: layer.color }}
               >
                 <button
                   type="button"
                   role="switch"
                   aria-checked={visible}
-                  disabled={restrictedLocked}
-                  aria-label={
-                    restrictedLocked
-                      ? `${layer.label} protegida por rol`
-                      : `${visible ? "Apagar" : "Encender"} ${layer.label}`
-                  }
+                  aria-label={`${visible ? "Apagar" : "Encender"} ${layer.label}`}
                   onClick={() => onToggle(layer.id)}
                   className={`relative inline-flex h-6 w-10 shrink-0 rounded-full transition-colors ${
                     visible ? "bg-teal" : "bg-[#c5d0cb]"
-                  } disabled:cursor-not-allowed`}
+                  }`}
                 >
                   <span
                     className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
@@ -85,9 +86,9 @@ export function LayerControl({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{layer.label}</span>
-                    {restrictedLocked ? (
-                      <span className="block text-[11px] text-amber-800">
-                        Solo roles aprobados
+                    {layer.sensibilidad === "restringido" ? (
+                      <span className="block text-[11px] font-semibold text-purple-900">
+                        Restringido · Datos de demostración
                       </span>
                     ) : cobertura === "minimo" ? (
                       <span className="block text-[11px] font-medium text-amber-900">

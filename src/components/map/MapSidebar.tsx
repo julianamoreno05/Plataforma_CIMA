@@ -8,7 +8,7 @@ import { findMunicipio } from "@/data/municipios";
 import { PERIODOS } from "@/data/territorios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import { useAuthStore } from "@/store/auth-store";
-import { roleLabel } from "@/types/auth";
+import { roleLabel, type RolUsuario } from "@/types/auth";
 import type { LayerId, MunicipioId, PeriodoId } from "@/types/map";
 
 interface MapSidebarProps {
@@ -17,7 +17,8 @@ interface MapSidebarProps {
   visibility: Record<LayerId, boolean>;
   selectedLayerId: LayerId | null;
   availableLayers: Set<LayerId>;
-  allowRestricted: boolean;
+  rol: RolUsuario;
+  ambienteAutorizado: boolean;
   onMunicipioChange: (municipio: MunicipioId) => void;
   onPeriodoChange: (periodo: PeriodoId) => void;
   onToggle: (layerId: LayerId) => void;
@@ -39,7 +40,8 @@ export function MapSidebar({
   visibility,
   selectedLayerId,
   availableLayers,
-  allowRestricted,
+  rol,
+  ambienteAutorizado,
   onMunicipioChange,
   onPeriodoChange,
   onToggle,
@@ -49,7 +51,7 @@ export function MapSidebar({
   const pathname = usePathname();
   const hydrated = useAuthHydrated();
   const session = useAuthStore((state) => state.session);
-  const showAdmin = hydrated && session?.role === "admin";
+  const showAdmin = hydrated && session?.role === "administrador";
   const territorio = findMunicipio(municipio);
 
   return (
@@ -162,7 +164,8 @@ export function MapSidebar({
           selectedLayerId={selectedLayerId}
           availableLayers={availableLayers}
           cobertura={territorio.cobertura}
-          allowRestricted={allowRestricted}
+          rol={rol}
+          ambienteAutorizado={ambienteAutorizado}
           onToggle={onToggle}
           onSelect={onSelect}
         />

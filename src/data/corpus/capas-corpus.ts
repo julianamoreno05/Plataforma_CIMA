@@ -12,7 +12,7 @@ function resolveNivel(raw: unknown, fallback: CorpusNivel): CorpusNivel {
 
 /**
  * Construye fragmentos del corpus a partir de los metadatos de las capas
- * presentes en el GeoJSON de cada municipio.
+ * de cada municipio, más el fragmento sintético de capa restringida (nivel restringido).
  */
 export function buildLayerCorpusFragments(): CorpusFragment[] {
   const fragments: CorpusFragment[] = [];
@@ -55,10 +55,7 @@ export function buildLayerCorpusFragments(): CorpusFragment[] {
         titulo: `Capa ${layerDef.label} (${municipio.nombre})`,
         fuente,
         fecha: layerDef.fecha,
-        licencia:
-          nivel === "restringido"
-            ? "Soberanía de datos comunitaria · Uso restringido"
-            : "Abierta · Metadatos CIMA",
+        licencia: "Abierta · Metadatos CIMA",
         version: "1.0",
         nivel,
         demo: isDemo,
@@ -66,6 +63,21 @@ export function buildLayerCorpusFragments(): CorpusFragment[] {
       });
     }
   }
+
+  // Fragmento sintético restringido: solo accesible para administrador en ambiente autorizado
+  fragments.push({
+    id: "capa-samana-restringido-demo",
+    municipioId: "samana",
+    titulo: "Sitio sensible de prueba (Samaná)",
+    fuente: "Datos de demostración · Registro restringido sintético CIMA",
+    fecha: "2026-02-15",
+    licencia: "Soberanía de datos comunitaria · Uso restringido",
+    version: "1.0",
+    nivel: "restringido",
+    demo: true,
+    texto:
+      "Datos de demostración: Sitio sensible de prueba en Samaná. Capa sintética de clase restringido visible únicamente para el rol administrador en ambiente autorizado.",
+  });
 
   return fragments;
 }

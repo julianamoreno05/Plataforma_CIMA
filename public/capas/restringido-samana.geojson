@@ -1,0 +1,30 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "capa": "biocultural",
+        "municipio": "samana",
+        "sensibilidad": "restringido",
+        "nombre": "Sitio sensible de prueba",
+        "detalle": "Datos de demostración · Capa restringida sintética visible únicamente para administrador en ambiente autorizado.",
+        "fuente": "Datos de demostración · Registro restringido sintético CIMA",
+        "fecha": "2026-02-15",
+        "demo": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-75.04, 5.46],
+            [-74.99, 5.47],
+            [-74.98, 5.43],
+            [-75.03, 5.42],
+            [-75.04, 5.46]
+          ]
+        ]
+      }
+    }
+  ]
+}

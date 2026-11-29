@@ -4,7 +4,16 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isMunicipioId } from "@/data/municipios";
 import { cacheMunicipioGeoJson } from "@/lib/municipio-cache";
+import { useAuthStore } from "@/store/auth-store";
 import type { MunicipioId, PeriodoId } from "@/types/map";
+
+function cacheForCurrentSession(municipio: MunicipioId) {
+  const session = useAuthStore.getState().session;
+  const rol = session?.role ?? "visitante";
+  const ambienteAutorizado =
+    session?.role === "administrador" && Boolean(session.ambienteAutorizado ?? true);
+  void cacheMunicipioGeoJson(municipio, rol, ambienteAutorizado);
+}
 
 interface TerritorioState {
   municipio: MunicipioId;
@@ -20,7 +29,7 @@ export const useTerritorioStore = create<TerritorioState>()(
       periodo: "2026-03",
       setMunicipio: (municipio) => {
         set({ municipio });
-        void cacheMunicipioGeoJson(municipio);
+        cacheForCurrentSession(municipio);
       },
       setPeriodo: (periodo) => set({ periodo }),
     }),
@@ -37,7 +46,7 @@ export const useTerritorioStore = create<TerritorioState>()(
           state.setMunicipio(normalized);
           return;
         }
-        void cacheMunicipioGeoJson(normalized);
+        cacheForCurrentSession(normalized);
       },
     },
   ),

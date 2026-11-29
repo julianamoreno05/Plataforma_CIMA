@@ -3,6 +3,8 @@ import samanaRaw from "@/data/capas/samana.geojson";
 import norcasiaRaw from "@/data/capas/norcasia.geojson";
 import victoriaRaw from "@/data/capas/victoria.geojson";
 import laDoradaRaw from "@/data/capas/la-dorada.geojson";
+import { puede, type ClaseDatoBase } from "@/lib/permisos";
+import type { RolUsuario } from "@/types/auth";
 import type { LayerId, MunicipioId, PeriodoId } from "@/types/map";
 
 // TODO: reemplazar los límites municipales aproximados y las capas de demostración
@@ -15,21 +17,44 @@ export const CAPAS_POR_MUNICIPIO: Record<MunicipioId, FeatureCollection> = {
   "la-dorada": laDoradaRaw as FeatureCollection,
 };
 
+function resolveFeatureClass(props: Record<string, unknown>): ClaseDatoBase {
+  const raw = props.sensibilidad;
+  if (raw === "restringido" || raw === "comunitario" || raw === "abierto") {
+    return raw;
+  }
+  const capa = String(props.capa ?? "");
+  if (capa === "biocultural") return "restringido";
+  if (capa === "alertas") return "comunitario";
+  return "abierto";
+}
+
 export function filterMunicipioCollection(
   collection: FeatureCollection,
   periodo: PeriodoId,
-  allowRestricted: boolean,
+  rol: RolUsuario | null | undefined,
+  ambienteAutorizado = false,
+  compareMode = false,
 ): FeatureCollection {
   const features = collection.features.filter((feature) => {
-    const props = feature.properties ?? {};
+    const props = (feature.properties ?? {}) as Record<string, unknown>;
     const capa = String(props.capa ?? "");
-    const restringido = props.sensibilidad === "restringido" || capa === "biocultural";
-    if (restringido && !allowRestricted) {
+    const clase = resolveFeatureClass(props);
+
+    // Filtro estricto en la capa de datos según permisos del rol
+    if (!puede(rol, "ver", clase, { ambienteAutorizado })) {
       return false;
     }
-    if (periodo === "2024-08" && capa === "alertas") {
+
+    if (capa === "cobertura" && typeof props.periodo === "string") {
+      if (!compareMode && props.periodo !== periodo) {
+        return false;
+      }
+    }
+
+    if (periodo === "2024-08" && capa === "alertas" && !compareMode) {
       return false;
     }
+
     return true;
   });
 
@@ -39,19 +64,19 @@ export function filterMunicipioCollection(
   };
 }
 
-export function getBundledCollectionFor(
-  municipio: MunicipioId,
-  periodo: PeriodoId,
-  allowRestricted: boolean,
-): FeatureCollection {
-  const raw = CAPAS_POR_MUNICIPIO[municipio] ?? CAPAS_POR_MUNICIPIO.samana;
-  return filterMunicipioCollection(raw, periodo, allowRestricted);
-}
-
-export function getAvailableLayerIds(collection: FeatureCollection): Set<LayerId> {
+export function getAvailableLayerIds(
+  collection: FeatureCollection,
+  rol: RolUsuario | null | undefined,
+  ambienteAutorizado = false,
+): Set<LayerId> {
   const ids = new Set<LayerId>();
   for (const feature of collection.features) {
-    const capa = feature.properties?.capa;
+    const props = (feature.properties ?? {}) as Record<string, unknown>;
+    const capa = props.capa;
+    const clase = resolveFeatureClass(props);
+    if (!puede(rol, "ver", clase, { ambienteAutorizado })) {
+      continue;
+    }
     if (
       capa === "cobertura" ||
       capa === "alertas" ||

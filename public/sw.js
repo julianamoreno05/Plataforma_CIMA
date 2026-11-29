@@ -161,8 +161,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Never cache /api/* calls
-  if (url.pathname.startsWith("/api/")) {
+  // Nunca cachear /api/* ni capas restringidas
+  if (url.pathname.startsWith("/api/") || url.pathname.includes("restringido")) {
     return;
   }
 

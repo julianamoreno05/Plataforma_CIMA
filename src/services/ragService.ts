@@ -6,7 +6,8 @@ import {
   type CorpusNivel,
 } from "@/data/corpus";
 import { findMunicipio } from "@/data/municipios";
-import type { Role } from "@/types/auth";
+import { puede } from "@/lib/permisos";
+import type { RolUsuario } from "@/types/auth";
 import type {
   ConfianzaNivel,
   EvidenciaFuente,
@@ -16,18 +17,12 @@ import type {
 } from "@/types/chat";
 import type { MunicipioId } from "@/types/map";
 
-export type RagRol =
-  | Role
-  | "visitante"
-  | "lider_productor"
-  | "organizacion"
-  | "administrador"
-  | null
-  | undefined;
+export type RagRol = RolUsuario | null | undefined;
 
 export interface ConsultarAsistenteOpciones {
   municipioId: MunicipioId;
   rol?: RagRol;
+  ambienteAutorizado?: boolean;
   periodo?: string;
 }
 
@@ -178,20 +173,12 @@ function expandSynonyms(tokens: string[]): Map<string, number> {
   return weighted;
 }
 
-function allowedLevelsForRole(rol: RagRol): ReadonlySet<CorpusNivel> {
-  switch (rol) {
-    case "admin":
-    case "administrador":
-    case "organizacion":
-      return new Set<CorpusNivel>(["abierto", "comunitario", "restringido"]);
-    case "lider":
-    case "lider_productor":
-    case "investigador":
-      return new Set<CorpusNivel>(["abierto", "comunitario"]);
-    case "visitante":
-    default:
-      return new Set<CorpusNivel>(["abierto"]);
-  }
+function canAccessFragment(
+  rol: RagRol,
+  nivel: CorpusNivel,
+  ambienteAutorizado: boolean,
+): boolean {
+  return puede(rol, "consultar", nivel, { ambienteAutorizado });
 }
 
 interface IndexedFragment {
@@ -398,8 +385,14 @@ export async function consultarAsistente(
   }
 
   // 2. Protección de datos restringidos o ubicaciones sensibles
-  const allowedLevels = allowedLevelsForRole(opciones.rol);
-  if (SENSITIVE_LOCATION_PATTERNS.some((pattern) => pattern.test(normalized))) {
+  const ambienteAutorizado = Boolean(opciones.ambienteAutorizado);
+  const canReadRestricted = puede(opciones.rol, "consultar", "restringido", {
+    ambienteAutorizado,
+  });
+  if (
+    !canReadRestricted &&
+    SENSITIVE_LOCATION_PATTERNS.some((pattern) => pattern.test(normalized))
+  ) {
     return buildAbstencion({
       municipioNombre: territory.nombre,
       periodo,
@@ -410,9 +403,9 @@ export async function consultarAsistente(
       interpretacion:
         "La soberanía de datos comunitaria impide divulgar localizaciones precisas de sitios sensibles o patrimonio biocultural protegido.",
       incertidumbreYLimitaciones:
-        "El acceso a registros comunitarios o restringidos depende del rol autorizado y nunca expone coordenadas exactas sin consentimiento.",
+        "El acceso a registros restringidos está limitado al administrador en ambiente autorizado.",
       accionSugerida:
-        "Si cuentas con rol aprobado, consulta la capa generalizada en el mapa o coordina directamente con tu organización local.",
+        "Consulta las capas abiertas o comunitarias autorizadas para tu rol en el mapa.",
       proteccion:
         "Datos protegidos por clasificación restringida y soberanía de datos comunitaria.",
     });
@@ -438,15 +431,15 @@ export async function consultarAsistente(
 
   const queryTerms = expandSynonyms(queryTokens);
 
-  // 3. Filtrar por municipio (incluyendo fragmentos "todos")
+  // 3. Filtrar en la capa de datos por municipio y permisos ANTES de exponer resultados
   const municipalityPool = INDEXED_CORPUS.filter(
     (item) =>
-      item.fragment.municipioId === opciones.municipioId ||
-      item.fragment.municipioId === "todos",
+      (item.fragment.municipioId === opciones.municipioId ||
+        item.fragment.municipioId === "todos") &&
+      canAccessFragment(opciones.rol, item.fragment.nivel, ambienteAutorizado),
   );
 
-  // Evaluar todos los del municipio para detectar si el único soporte está restringido por rol
-  const scoredAll = municipalityPool
+  const authorizedHits = municipalityPool
     .map((indexed) => {
       let score = bm25Score(indexed, queryTerms);
       if (indexed.fragment.municipioId === opciones.municipioId && score > 0) {
@@ -456,29 +449,6 @@ export async function consultarAsistente(
     })
     .filter((entry) => entry.score >= MIN_BM25_THRESHOLD)
     .sort((a, b) => b.score - a.score);
-
-  const authorizedHits = scoredAll.filter((entry) =>
-    allowedLevels.has(entry.fragment.nivel),
-  );
-
-  if (authorizedHits.length === 0 && scoredAll.length > 0) {
-    const blockedLevels = [...new Set(scoredAll.map((entry) => entry.fragment.nivel))].join(", ");
-    return buildAbstencion({
-      municipioNombre: territory.nombre,
-      periodo,
-      coberturaMinima,
-      motivo: "acceso_restringido",
-      resumen:
-        "Existen registros relacionados en el corpus, pero están clasificados fuera del nivel de acceso de tu rol actual.",
-      interpretacion:
-        `La información solicitada corresponde a datos de clase "${blockedLevels}" y no puede mostrarse con tu sesión actual.`,
-      incertidumbreYLimitaciones:
-        "Por gobernanza de datos, los niveles comunitario y restringido requieren autenticación y aprobación de rol.",
-      accionSugerida:
-        "Inicia sesión con un rol autorizado o solicita acceso a través de tu organización o administrador.",
-      proteccion: `Acceso bloqueado por clase de datos (${blockedLevels}).`,
-    });
-  }
 
   if (authorizedHits.length === 0) {
     return buildAbstencion({

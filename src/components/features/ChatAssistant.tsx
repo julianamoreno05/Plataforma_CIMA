@@ -169,9 +169,13 @@ export function ChatAssistant() {
     setMensajes((current) => [...current, pregunta]);
 
     try {
+      const ambienteAutorizado =
+        session?.role === "administrador" && Boolean(session.ambienteAutorizado ?? true);
+
       const result = await consultarAsistente(trimmed, {
         municipioId: municipio,
         rol: session?.role ?? "visitante",
+        ambienteAutorizado,
         periodo,
       });
 
