@@ -3,42 +3,109 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayerControl } from "@/components/map/LayerControl";
+import { MUNICIPIOS, PERIODOS, findMunicipio } from "@/data/territorios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import { useAuthStore } from "@/store/auth-store";
 import { roleLabel } from "@/types/auth";
-import type { LayerId } from "@/types/map";
+import type { LayerId, MunicipioId, PeriodoId } from "@/types/map";
 
 interface MapSidebarProps {
+  municipio: MunicipioId;
+  periodo: PeriodoId;
   visibility: Record<LayerId, boolean>;
   selectedLayerId: LayerId | null;
+  allowRestricted: boolean;
+  onMunicipioChange: (municipio: MunicipioId) => void;
+  onPeriodoChange: (periodo: PeriodoId) => void;
   onToggle: (layerId: LayerId) => void;
   onSelect: (layerId: LayerId) => void;
+  onCloseMobile?: () => void;
 }
 
 const links = [
   { href: "/", label: "Inicio" },
   { href: "/mapa", label: "Mapa" },
+  { href: "/notas", label: "Mis notas" },
+  { href: "/glosario", label: "Glosario" },
   { href: "/archivos", label: "Archivos" },
 ];
 
-export function MapSidebar({ visibility, selectedLayerId, onToggle, onSelect }: MapSidebarProps) {
+export function MapSidebar({
+  municipio,
+  periodo,
+  visibility,
+  selectedLayerId,
+  allowRestricted,
+  onMunicipioChange,
+  onPeriodoChange,
+  onToggle,
+  onSelect,
+  onCloseMobile,
+}: MapSidebarProps) {
   const pathname = usePathname();
   const hydrated = useAuthHydrated();
   const session = useAuthStore((state) => state.session);
   const showAdmin = hydrated && session?.role === "admin";
+  const territorio = findMunicipio(municipio);
 
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-line bg-white">
-      {/* Header */}
+      {/* Header + Selector de Municipio */}
       <div className="border-b border-line px-5 py-4">
-        <p className="text-xs font-bold uppercase tracking-[2px] text-teal">Samaná, Caldas</p>
-        <h1 className="mt-1 text-lg font-bold">Visor de capas</h1>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold uppercase tracking-[2px] text-teal">
+            Magdalena Caldense
+          </p>
+          {onCloseMobile ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Cerrar panel de capas"
+              className="flex h-9 w-9 items-center justify-center rounded-md text-lg text-muted hover:bg-background md:hidden"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+        <label htmlFor="selector-municipio" className="mt-2 block text-xs font-semibold text-muted">
+          Municipio activo
+        </label>
+        <select
+          id="selector-municipio"
+          value={municipio}
+          onChange={(e) => onMunicipioChange(e.target.value as MunicipioId)}
+          className="mt-1 min-h-[44px] w-full rounded-[10px] border border-[#7B8794] bg-white px-3 text-sm font-bold text-foreground outline-none focus:border-teal focus:ring-2 focus:ring-teal/20"
+        >
+          {MUNICIPIOS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.nombre}, Caldas
+            </option>
+          ))}
+        </select>
+        <p className="mt-1.5 text-xs leading-4 text-muted">{territorio.subtitulo}</p>
+
+        {/* Comparación temporal */}
+        <label htmlFor="selector-periodo" className="mt-3 block text-xs font-semibold text-muted">
+          Periodo / Comparación
+        </label>
+        <select
+          id="selector-periodo"
+          value={periodo}
+          onChange={(e) => onPeriodoChange(e.target.value as PeriodoId)}
+          className="mt-1 min-h-[42px] w-full rounded-[10px] border border-line bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-teal"
+        >
+          {PERIODOS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* Navigation */}
-      <nav className="border-b border-line px-3 py-4" aria-label="Navegación">
+      <nav className="border-b border-line px-3 py-3" aria-label="Navegación del visor">
         <p className="px-2 text-xs font-bold uppercase tracking-[1.5px] text-muted">Navegación</p>
-        <ul className="mt-2 space-y-1">
+        <ul className="mt-1.5 grid grid-cols-2 gap-1">
           {links.map((link) => {
             const active = pathname === link.href;
             return (
@@ -46,7 +113,7 @@ export function MapSidebar({ visibility, selectedLayerId, onToggle, onSelect }: 
                 <Link
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`block rounded-[10px] px-2 py-2 text-sm font-semibold ${
+                  className={`block rounded-[10px] px-2.5 py-2 text-xs font-semibold no-underline ${
                     active ? "bg-teal-soft text-teal-dark" : "text-foreground hover:bg-background"
                   }`}
                 >
@@ -59,9 +126,9 @@ export function MapSidebar({ visibility, selectedLayerId, onToggle, onSelect }: 
             <li>
               <Link
                 href="/admin"
-                className="block rounded-[10px] px-2 py-2 text-sm font-semibold text-foreground hover:bg-background"
+                className="block rounded-[10px] px-2.5 py-2 text-xs font-semibold text-foreground no-underline hover:bg-background"
               >
-                Administración
+                Admin
               </Link>
             </li>
           ) : null}
@@ -70,7 +137,7 @@ export function MapSidebar({ visibility, selectedLayerId, onToggle, onSelect }: 
 
       {/* User info */}
       {hydrated && session ? (
-        <div className="border-b border-line px-5 py-3">
+        <div className="border-b border-line px-5 py-2.5">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-sm font-bold text-teal">
               {session.nombre.charAt(0).toUpperCase()}
@@ -84,17 +151,18 @@ export function MapSidebar({ visibility, selectedLayerId, onToggle, onSelect }: 
       ) : null}
 
       {/* Layers */}
-      <div className="flex-1 overflow-y-auto py-4">
+      <div className="flex-1 overflow-y-auto py-3">
         <LayerControl
           visibility={visibility}
           selectedLayerId={selectedLayerId}
+          allowRestricted={allowRestricted}
           onToggle={onToggle}
           onSelect={onSelect}
         />
       </div>
 
-      <p className="border-t border-line px-5 py-4 text-xs leading-5 text-muted">
-        Capas simuladas. Enciende o apaga cada una y abre sus metadatos con un clic en el nombre.
+      <p className="border-t border-line px-5 py-3 text-xs leading-5 text-muted">
+        Datos curados de {territorio.nombre}. Toca una capa para ver fuente, escala y limitaciones.
       </p>
     </aside>
   );

@@ -1,30 +1,167 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Map as MapLibreMap, MapLayerMouseEvent } from "maplibre-gl";
-import { capasSamana } from "@/data/capas-samana";
+import type { FeatureCollection } from "geojson";
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapLayerMouseEvent,
+  Marker,
+  Popup,
+  StyleSpecification,
+} from "maplibre-gl";
 import { findMapLayer, MAP_LAYERS } from "@/data/map-layers";
+import { findMunicipio, MUNICIPIOS } from "@/data/territorios";
 import { boundsForLayer } from "@/lib/geojson-bounds";
-import type { LayerFocus, LayerId } from "@/types/map";
+import type { LayerFocus, LayerId, MunicipioId } from "@/types/map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-const QUERY_LAYER_IDS = ["cobertura-fill", "biodiversidad-fill", "alertas-circle"];
+const QUERY_LAYER_IDS = [
+  "cobertura-fill",
+  "biodiversidad-fill",
+  "biocultural-fill",
+  "alertas-circle",
+];
 
-interface MapCanvasProps {
-  visibility: Record<LayerId, boolean>;
-  focus: LayerFocus | null;
-  onFeatureSelect: (layerId: LayerId, featureName: string) => void;
+function createOfflineStyle(
+  collection: FeatureCollection,
+  visibility: Record<LayerId, boolean>,
+): StyleSpecification {
+  const layout = (layerId: LayerId) => ({
+    visibility: visibility[layerId] ? ("visible" as const) : ("none" as const),
+  });
+
+  return {
+    version: 8,
+    sources: {
+      "capas-territorio": {
+        type: "geojson",
+        data: collection,
+      },
+    },
+    layers: [
+      {
+        id: "fondo-local",
+        type: "background",
+        paint: {
+          "background-color": "#F6F7F6",
+        },
+      },
+      {
+        id: "cobertura-fill",
+        type: "fill",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "cobertura"],
+        layout: layout("cobertura"),
+        paint: { "fill-color": "#2F7D4B", "fill-opacity": 0.42 },
+      },
+      {
+        id: "cobertura-line",
+        type: "line",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "cobertura"],
+        layout: layout("cobertura"),
+        paint: { "line-color": "#1F5C36", "line-width": 1.5 },
+      },
+      {
+        id: "biodiversidad-fill",
+        type: "fill",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "biodiversidad"],
+        layout: layout("biodiversidad"),
+        paint: { "fill-color": "#0F766E", "fill-opacity": 0.36 },
+      },
+      {
+        id: "biodiversidad-line",
+        type: "line",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "biodiversidad"],
+        layout: layout("biodiversidad"),
+        paint: { "line-color": "#0B5C55", "line-width": 1.8 },
+      },
+      {
+        id: "biocultural-fill",
+        type: "fill",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "biocultural"],
+        layout: layout("biocultural"),
+        paint: { "fill-color": "#7C3AED", "fill-opacity": 0.32 },
+      },
+      {
+        id: "biocultural-line",
+        type: "line",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "biocultural"],
+        layout: layout("biocultural"),
+        paint: { "line-color": "#5B21B6", "line-width": 1.8, "line-dasharray": [2, 2] },
+      },
+      {
+        id: "alertas-circle",
+        type: "circle",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "alertas"],
+        layout: layout("alertas"),
+        paint: {
+          "circle-radius": 8,
+          "circle-color": "#D97706",
+          "circle-stroke-color": "#FFFFFF",
+          "circle-stroke-width": 2.5,
+        },
+      },
+    ],
+  };
 }
 
-export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps) {
+function buildPopupContent(layerLabel: string, nombre: string, detalle: string | null): HTMLElement {
+  const wrapper = document.createElement("div");
+  wrapper.className = "space-y-1 text-xs text-[#1F2933]";
+
+  const badge = document.createElement("p");
+  badge.className = "font-bold uppercase tracking-wide text-[#0F766E]";
+  badge.textContent = layerLabel;
+  wrapper.appendChild(badge);
+
+  const title = document.createElement("p");
+  title.className = "text-sm font-bold text-[#1F2933]";
+  title.textContent = nombre;
+  wrapper.appendChild(title);
+
+  if (detalle) {
+    const desc = document.createElement("p");
+    desc.className = "text-xs leading-snug text-[#475569]";
+    desc.textContent = detalle;
+    wrapper.appendChild(desc);
+  }
+
+  return wrapper;
+}
+
+interface MapCanvasProps {
+  municipio: MunicipioId;
+  collection: FeatureCollection;
+  visibility: Record<LayerId, boolean>;
+  focus: LayerFocus | null;
+  onFeatureSelect: (layerId: LayerId, featureName: string, detalle?: string | null) => void;
+}
+
+export function MapCanvas({
+  municipio,
+  collection,
+  visibility,
+  focus,
+  onFeatureSelect,
+}: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const popupRef = useRef<Popup | null>(null);
   const visibilityRef = useRef(visibility);
+  const collectionRef = useRef(collection);
   const onFeatureSelectRef = useRef(onFeatureSelect);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
   visibilityRef.current = visibility;
+  collectionRef.current = collection;
   onFeatureSelectRef.current = onFeatureSelect;
 
   useEffect(() => {
@@ -36,6 +173,8 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
     let disposed = false;
     let map: MapLibreMap | null = null;
     let observer: ResizeObserver | null = null;
+    const markers: Marker[] = [];
+    const initialTerritory = findMunicipio(municipio);
 
     void (async () => {
       const maplibregl = await import("maplibre-gl");
@@ -47,9 +186,10 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
 
       map = new maplibregl.Map({
         container,
-        style: "https://tiles.openfreemap.org/styles/positron",
-        center: [-74.99, 5.42],
-        zoom: 11,
+        style: createOfflineStyle(collectionRef.current, visibilityRef.current),
+        center: initialTerritory.center,
+        zoom: initialTerritory.zoom,
+        attributionControl: false,
         locale: {
           "NavigationControl.ZoomIn": "Acercar",
           "NavigationControl.ZoomOut": "Alejar",
@@ -60,18 +200,23 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
       map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
       mapRef.current = map;
 
+      // Marcadores HTML para referencia territorial sin capas de texto ni glyphs remotos
+      for (const item of MUNICIPIOS) {
+        const el = document.createElement("div");
+        el.className =
+          "pointer-events-none rounded-full border border-[#0F766E]/30 bg-white/95 px-2.5 py-0.5 text-xs font-bold text-[#1F2933] shadow-sm";
+        el.textContent = item.nombre;
+        const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat(item.center)
+          .addTo(map);
+        markers.push(marker);
+      }
+
       map.on("load", () => {
         if (disposed || !map) {
           return;
         }
-        try {
-          addSamanaLayers(map, visibilityRef.current);
-        } catch (error) {
-          console.error(error);
-          setFailed(true);
-          return;
-        }
-        map.on("click", handleClick);
+        map.on("click", (event) => handleClick(event, maplibregl.Popup));
         map.on("mousemove", handleMouseMove);
         setReady(true);
       });
@@ -86,7 +231,10 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
       }
     });
 
-    function handleClick(event: MapLayerMouseEvent) {
+    function handleClick(
+      event: MapLayerMouseEvent,
+      PopupClass: typeof import("maplibre-gl").Popup,
+    ) {
       const current = mapRef.current;
       if (!current) {
         return;
@@ -101,8 +249,22 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
       if (!layer) {
         return;
       }
-      const nombre = feature?.properties?.nombre;
-      onFeatureSelectRef.current(layer.id, typeof nombre === "string" ? nombre : layer.label);
+      const nombre =
+        typeof feature?.properties?.nombre === "string"
+          ? feature.properties.nombre
+          : layer.label;
+      const detalle =
+        typeof feature?.properties?.detalle === "string"
+          ? feature.properties.detalle
+          : null;
+
+      popupRef.current?.remove();
+      popupRef.current = new PopupClass({ closeButton: true, maxWidth: "260px" })
+        .setLngLat(event.lngLat)
+        .setDOMContent(buildPopupContent(layer.label, nombre, detalle))
+        .addTo(current);
+
+      onFeatureSelectRef.current(layer.id, nombre, detalle);
     }
 
     function handleMouseMove(event: MapLayerMouseEvent) {
@@ -117,11 +279,44 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
     return () => {
       disposed = true;
       observer?.disconnect();
+      popupRef.current?.remove();
+      popupRef.current = null;
+      for (const marker of markers) {
+        marker.remove();
+      }
       map?.remove();
       mapRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Update GeoJSON data when municipio, periodo, or permissions change
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) {
+      return;
+    }
+    const source = map.getSource("capas-territorio") as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(collection);
+    }
+  }, [ready, collection]);
+
+  // Fly to municipality when municipio changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) {
+      return;
+    }
+    const info = findMunicipio(municipio);
+    map.flyTo({
+      center: info.center,
+      zoom: info.zoom,
+      duration: 800,
+    });
+  }, [ready, municipio]);
+
+  // Update layer visibility
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) {
@@ -137,29 +332,33 @@ export function MapCanvas({ visibility, focus, onFeatureSelect }: MapCanvasProps
     }
   }, [ready, visibility]);
 
+  // Fit bounds on layer focus
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !focus) {
       return;
     }
-    const bounds = boundsForLayer(capasSamana, focus.layerId);
+    const bounds = boundsForLayer(collection, focus.layerId);
     if (!bounds) {
       return;
     }
     map.fitBounds(bounds, {
-      padding: { top: 72, bottom: 72, left: 360, right: 48 },
+      padding: { top: 72, bottom: 72, left: 48, right: 48 },
       duration: 700,
       maxZoom: 13,
     });
-  }, [ready, focus]);
+  }, [ready, focus, collection]);
 
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
       {failed ? (
-        <p className="absolute inset-x-0 top-4 text-center text-sm text-red-700">
-          No se pudo iniciar el mapa.
-        </p>
+        <div
+          role="alert"
+          className="absolute inset-x-4 top-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          No se pudo inicializar el lienzo del mapa en este navegador. Las notas, archivos y el asistente siguen disponibles.
+        </div>
       ) : null}
     </div>
   );
@@ -170,61 +369,4 @@ function styleLayerIds(layerId: LayerId): string[] {
     return ["alertas-circle"];
   }
   return [`${layerId}-fill`, `${layerId}-line`];
-}
-
-function addSamanaLayers(map: MapLibreMap, visibility: Record<LayerId, boolean>) {
-  map.addSource("capas-samana", {
-    type: "geojson",
-    data: capasSamana,
-  });
-
-  const layout = (layerId: LayerId) => ({
-    visibility: visibility[layerId] ? ("visible" as const) : ("none" as const),
-  });
-
-  map.addLayer({
-    id: "cobertura-fill",
-    type: "fill",
-    source: "capas-samana",
-    filter: ["==", ["get", "capa"], "cobertura"],
-    layout: layout("cobertura"),
-    paint: { "fill-color": "#2f7d4a", "fill-opacity": 0.45 },
-  });
-  map.addLayer({
-    id: "cobertura-line",
-    type: "line",
-    source: "capas-samana",
-    filter: ["==", ["get", "capa"], "cobertura"],
-    layout: layout("cobertura"),
-    paint: { "line-color": "#1f5c36", "line-width": 1.5 },
-  });
-  map.addLayer({
-    id: "biodiversidad-fill",
-    type: "fill",
-    source: "capas-samana",
-    filter: ["==", ["get", "capa"], "biodiversidad"],
-    layout: layout("biodiversidad"),
-    paint: { "fill-color": "#0f766e", "fill-opacity": 0.5 },
-  });
-  map.addLayer({
-    id: "biodiversidad-line",
-    type: "line",
-    source: "capas-samana",
-    filter: ["==", ["get", "capa"], "biodiversidad"],
-    layout: layout("biodiversidad"),
-    paint: { "line-color": "#115e59", "line-width": 1.5 },
-  });
-  map.addLayer({
-    id: "alertas-circle",
-    type: "circle",
-    source: "capas-samana",
-    filter: ["==", ["get", "capa"], "alertas"],
-    layout: layout("alertas"),
-    paint: {
-      "circle-radius": 7,
-      "circle-color": "#d97706",
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#ffffff",
-    },
-  });
 }
