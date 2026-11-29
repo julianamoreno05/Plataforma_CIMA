@@ -1,29 +1,39 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FeatureCollection } from "geojson";
 import { MapCanvas } from "@/components/map/MapCanvas";
 import { LayerMetadataPanel } from "@/components/map/LayerMetadataPanel";
 import { MapNoteModal } from "@/components/map/MapNoteModal";
 import { MapSidebar } from "@/components/map/MapSidebar";
-import { getFeaturesFor } from "@/data/capas-territorio";
+import {
+  CAPAS_POR_MUNICIPIO,
+  filterMunicipioCollection,
+  getAvailableLayerIds,
+} from "@/data/capas";
 import { findMapLayer, INITIAL_LAYER_VISIBILITY } from "@/data/map-layers";
-import { findMunicipio, findPeriodo } from "@/data/territorios";
+import { findMunicipio } from "@/data/municipios";
+import { findPeriodo } from "@/data/territorios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
+import { loadMunicipioGeoJson } from "@/lib/municipio-cache";
 import { useAssistantPanel } from "@/store/assistant-panel";
 import { useAuthStore } from "@/store/auth-store";
-import { useTerritoryStore } from "@/store/territory-store";
+import { useTerritorioStore } from "@/store/territorio-store";
 import type { LayerFocus, LayerId, LayerSelection, MunicipioId, PeriodoId } from "@/types/map";
 
 export function MapWorkspace() {
-  const municipio = useTerritoryStore((state) => state.municipio);
-  const periodo = useTerritoryStore((state) => state.periodo);
-  const setMunicipio = useTerritoryStore((state) => state.setMunicipio);
-  const setPeriodo = useTerritoryStore((state) => state.setPeriodo);
+  const municipio = useTerritorioStore((state) => state.municipio);
+  const periodo = useTerritorioStore((state) => state.periodo);
+  const setMunicipio = useTerritorioStore((state) => state.setMunicipio);
+  const setPeriodo = useTerritorioStore((state) => state.setPeriodo);
 
   const hydrated = useAuthHydrated();
   const session = useAuthStore((state) => state.session);
   const allowRestricted = hydrated && session !== null;
 
+  const [rawCollection, setRawCollection] = useState<FeatureCollection>(
+    () => CAPAS_POR_MUNICIPIO[municipio] ?? CAPAS_POR_MUNICIPIO.samana,
+  );
   const [visibility, setVisibility] = useState(INITIAL_LAYER_VISIBILITY);
   const [selection, setSelection] = useState<LayerSelection | null>(null);
   const [focus, setFocus] = useState<LayerFocus | null>(null);
@@ -32,9 +42,31 @@ export function MapWorkspace() {
   const [toast, setToast] = useState<string | null>(null);
   const focusToken = useRef(0);
 
+  // Cargar y cachear en cima-data-v1 únicamente el GeoJSON del municipio elegido
+  useEffect(() => {
+    let active = true;
+    setRawCollection(CAPAS_POR_MUNICIPIO[municipio] ?? CAPAS_POR_MUNICIPIO.samana);
+    setSelection(null);
+
+    void loadMunicipioGeoJson(municipio).then((loaded) => {
+      if (active) {
+        setRawCollection(loaded);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [municipio]);
+
   const collection = useMemo(
-    () => getFeaturesFor(municipio, periodo, allowRestricted),
-    [municipio, periodo, allowRestricted],
+    () => filterMunicipioCollection(rawCollection, periodo, allowRestricted),
+    [rawCollection, periodo, allowRestricted],
+  );
+
+  const availableLayers = useMemo(
+    () => getAvailableLayerIds(collection),
+    [collection],
   );
 
   function toggleLayer(layerId: LayerId) {
@@ -43,12 +75,17 @@ export function MapWorkspace() {
 
   function selectLayer(layerId: LayerId) {
     focusToken.current += 1;
-    setSelection({ layerId, featureName: null, detalle: null });
+    setSelection({ layerId, featureName: null, detalle: null, demo: true });
     setFocus({ layerId, token: focusToken.current });
   }
 
-  function selectFeature(layerId: LayerId, featureName: string, detalle?: string | null) {
-    setSelection({ layerId, featureName, detalle: detalle ?? null });
+  function selectFeature(
+    layerId: LayerId,
+    featureName: string,
+    detalle?: string | null,
+    demo?: boolean,
+  ) {
+    setSelection({ layerId, featureName, detalle: detalle ?? null, demo: Boolean(demo) });
   }
 
   function handleMunicipioChange(next: MunicipioId) {
@@ -76,6 +113,7 @@ export function MapWorkspace() {
           periodo={periodo}
           visibility={visibility}
           selectedLayerId={selection?.layerId ?? null}
+          availableLayers={availableLayers}
           allowRestricted={allowRestricted}
           onMunicipioChange={handleMunicipioChange}
           onPeriodoChange={handlePeriodoChange}
@@ -93,6 +131,7 @@ export function MapWorkspace() {
               periodo={periodo}
               visibility={visibility}
               selectedLayerId={selection?.layerId ?? null}
+              availableLayers={availableLayers}
               allowRestricted={allowRestricted}
               onMunicipioChange={handleMunicipioChange}
               onPeriodoChange={handlePeriodoChange}
@@ -119,20 +158,31 @@ export function MapWorkspace() {
           onFeatureSelect={selectFeature}
         />
 
-        {/* Top-left mobile layers button + territory badge */}
-        <div className="pointer-events-none absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMobileLayersOpen(true)}
-            className="pointer-events-auto flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-4 text-sm font-bold text-foreground shadow-md md:hidden"
-          >
-            Capas ({territoryInfo.nombre})
-          </button>
-          {!selectedLayer ? (
-            <div className="hidden rounded-[10px] border border-line bg-white/95 px-3.5 py-2 text-xs shadow-sm backdrop-blur md:block">
-              <span className="font-bold text-teal">{territoryInfo.nombre}</span>
-              <span className="mx-1.5 text-muted">·</span>
-              <span className="font-medium text-muted">{periodoInfo.label}</span>
+        {/* Top-left mobile layers button + territory badge + aviso de cobertura mínima */}
+        <div className="pointer-events-none absolute top-4 left-4 z-10 flex max-w-[calc(100%-8rem)] flex-col items-start gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileLayersOpen(true)}
+              className="pointer-events-auto flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-4 text-sm font-bold text-foreground shadow-md md:hidden"
+            >
+              Capas ({territoryInfo.nombre})
+            </button>
+            {!selectedLayer ? (
+              <div className="hidden rounded-[10px] border border-line bg-white/95 px-3.5 py-2 text-xs shadow-sm backdrop-blur md:block">
+                <span className="font-bold text-teal">{territoryInfo.nombre}</span>
+                <span className="mx-1.5 text-muted">·</span>
+                <span className="font-medium text-muted">{periodoInfo.label}</span>
+              </div>
+            ) : null}
+          </div>
+
+          {territoryInfo.cobertura === "minimo" && !selectedLayer ? (
+            <div
+              role="status"
+              className="pointer-events-auto rounded-[10px] border border-amber-300 bg-amber-50/95 px-3.5 py-2 text-xs font-bold text-amber-950 shadow-sm"
+            >
+              Datos de demostración: cobertura mínima
             </div>
           ) : null}
         </div>
@@ -177,8 +227,11 @@ export function MapWorkspace() {
         {selectedLayer ? (
           <LayerMetadataPanel
             layer={selectedLayer}
+            municipioNombre={territoryInfo.nombre}
+            cobertura={territoryInfo.cobertura}
             featureName={selection?.featureName ?? null}
             detalle={selection?.detalle ?? null}
+            isDemo={selection?.demo ?? false}
             allowRestricted={allowRestricted}
             onClose={() => setSelection(null)}
           />

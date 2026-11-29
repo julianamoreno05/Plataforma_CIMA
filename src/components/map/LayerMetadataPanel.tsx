@@ -1,12 +1,15 @@
 "use client";
 
 import { formatDate } from "@/lib/format";
-import type { MapLayerDefinition, SensibilidadNivel } from "@/types/map";
+import type { CoberturaNivel, MapLayerDefinition, SensibilidadNivel } from "@/types/map";
 
 interface LayerMetadataPanelProps {
   layer: MapLayerDefinition;
+  municipioNombre: string;
+  cobertura: CoberturaNivel;
   featureName: string | null;
   detalle?: string | null;
+  isDemo?: boolean;
   allowRestricted: boolean;
   onClose: () => void;
 }
@@ -19,8 +22,11 @@ const SENSIBILIDAD_LABEL: Record<SensibilidadNivel, string> = {
 
 export function LayerMetadataPanel({
   layer,
+  municipioNombre,
+  cobertura,
   featureName,
   detalle,
+  isDemo = false,
   allowRestricted,
   onClose,
 }: LayerMetadataPanelProps) {
@@ -33,18 +39,31 @@ export function LayerMetadataPanel({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal">Metadatos</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal">
+            Metadatos · {municipioNombre}
+          </p>
           <h2 className="mt-1 text-base font-semibold">{layer.label}</h2>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Cerrar metadatos"
-          className="flex h-9 w-9 items-center justify-center rounded-md text-lg leading-none text-muted hover:bg-background hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-md text-lg leading-none text-muted hover:bg-background hover:text-foreground"
         >
           ×
         </button>
       </div>
+
+      {cobertura === "minimo" || isDemo ? (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-950"
+        >
+          {cobertura === "minimo"
+            ? "Datos de demostración: cobertura mínima"
+            : "Datos de demostración"}
+        </div>
+      ) : null}
 
       {locked ? (
         <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
@@ -62,7 +81,11 @@ export function LayerMetadataPanel({
       <dl className="mt-4 space-y-2.5 text-sm">
         <div>
           <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Fuente</dt>
-          <dd className="mt-0.5 leading-5">{layer.fuente}</dd>
+          <dd className="mt-0.5 leading-5">
+            {cobertura === "minimo"
+              ? "Datos de demostración · Pendiente de cartografía oficial DANE/IGAC"
+              : layer.fuente}
+          </dd>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>

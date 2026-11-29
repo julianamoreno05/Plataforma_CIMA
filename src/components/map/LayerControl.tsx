@@ -1,11 +1,13 @@
 "use client";
 
 import { MAP_LAYERS } from "@/data/map-layers";
-import type { LayerId } from "@/types/map";
+import type { CoberturaNivel, LayerId } from "@/types/map";
 
 interface LayerControlProps {
   visibility: Record<LayerId, boolean>;
   selectedLayerId: LayerId | null;
+  availableLayers: Set<LayerId>;
+  cobertura: CoberturaNivel;
   allowRestricted: boolean;
   onToggle: (layerId: LayerId) => void;
   onSelect: (layerId: LayerId) => void;
@@ -14,10 +16,16 @@ interface LayerControlProps {
 export function LayerControl({
   visibility,
   selectedLayerId,
+  availableLayers,
+  cobertura,
   allowRestricted,
   onToggle,
   onSelect,
 }: LayerControlProps) {
+  const layers = MAP_LAYERS.filter(
+    (layer) => availableLayers.has(layer.id) || (layer.sensibilidad === "restringido" && cobertura === "completo"),
+  );
+
   return (
     <section aria-labelledby="layer-control-title">
       <h2
@@ -27,7 +35,7 @@ export function LayerControl({
         Capas territoriales
       </h2>
       <ul className="mt-3 space-y-1.5 px-3">
-        {MAP_LAYERS.map((layer) => {
+        {layers.map((layer) => {
           const restrictedLocked = layer.sensibilidad === "restringido" && !allowRestricted;
           const visible = !restrictedLocked && visibility[layer.id];
           const selected = selectedLayerId === layer.id;
@@ -64,7 +72,7 @@ export function LayerControl({
                   type="button"
                   onClick={() => onSelect(layer.id)}
                   aria-pressed={selected}
-                  className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left"
+                  className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left"
                 >
                   <span
                     aria-hidden
@@ -80,6 +88,10 @@ export function LayerControl({
                     {restrictedLocked ? (
                       <span className="block text-[11px] text-amber-800">
                         Solo roles aprobados
+                      </span>
+                    ) : cobertura === "minimo" ? (
+                      <span className="block text-[11px] font-medium text-amber-900">
+                        Datos de demostración
                       </span>
                     ) : null}
                   </span>

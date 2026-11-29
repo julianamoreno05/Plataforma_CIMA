@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayerControl } from "@/components/map/LayerControl";
-import { MUNICIPIOS, PERIODOS, findMunicipio } from "@/data/territorios";
+import { MunicipioSelect } from "@/components/territory/MunicipioSelect";
+import { findMunicipio } from "@/data/municipios";
+import { PERIODOS } from "@/data/territorios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import { useAuthStore } from "@/store/auth-store";
 import { roleLabel } from "@/types/auth";
@@ -14,6 +16,7 @@ interface MapSidebarProps {
   periodo: PeriodoId;
   visibility: Record<LayerId, boolean>;
   selectedLayerId: LayerId | null;
+  availableLayers: Set<LayerId>;
   allowRestricted: boolean;
   onMunicipioChange: (municipio: MunicipioId) => void;
   onPeriodoChange: (periodo: PeriodoId) => void;
@@ -35,6 +38,7 @@ export function MapSidebar({
   periodo,
   visibility,
   selectedLayerId,
+  availableLayers,
   allowRestricted,
   onMunicipioChange,
   onPeriodoChange,
@@ -61,28 +65,29 @@ export function MapSidebar({
               type="button"
               onClick={onCloseMobile}
               aria-label="Cerrar panel de capas"
-              className="flex h-9 w-9 items-center justify-center rounded-md text-lg text-muted hover:bg-background md:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-md text-lg text-muted hover:bg-background md:hidden"
             >
               ×
             </button>
           ) : null}
         </div>
-        <label htmlFor="selector-municipio" className="mt-2 block text-xs font-semibold text-muted">
-          Municipio activo
-        </label>
-        <select
-          id="selector-municipio"
-          value={municipio}
-          onChange={(e) => onMunicipioChange(e.target.value as MunicipioId)}
-          className="mt-1 min-h-[44px] w-full rounded-[10px] border border-[#7B8794] bg-white px-3 text-sm font-bold text-foreground outline-none focus:border-teal focus:ring-2 focus:ring-teal/20"
-        >
-          {MUNICIPIOS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.nombre}, Caldas
-            </option>
-          ))}
-        </select>
+        <div className="mt-2">
+          <MunicipioSelect
+            id="selector-municipio-sidebar"
+            label="Municipio activo"
+            onChange={onMunicipioChange}
+          />
+        </div>
         <p className="mt-1.5 text-xs leading-4 text-muted">{territorio.subtitulo}</p>
+
+        {territorio.cobertura === "minimo" ? (
+          <p
+            role="status"
+            className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950"
+          >
+            Datos de demostración: cobertura mínima
+          </p>
+        ) : null}
 
         {/* Comparación temporal */}
         <label htmlFor="selector-periodo" className="mt-3 block text-xs font-semibold text-muted">
@@ -92,7 +97,7 @@ export function MapSidebar({
           id="selector-periodo"
           value={periodo}
           onChange={(e) => onPeriodoChange(e.target.value as PeriodoId)}
-          className="mt-1 min-h-[42px] w-full rounded-[10px] border border-line bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-teal"
+          className="mt-1 min-h-[44px] w-full rounded-[10px] border border-line bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-teal"
         >
           {PERIODOS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -113,7 +118,7 @@ export function MapSidebar({
                 <Link
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`block rounded-[10px] px-2.5 py-2 text-xs font-semibold no-underline ${
+                  className={`flex min-h-[44px] items-center rounded-[10px] px-2.5 text-xs font-semibold no-underline ${
                     active ? "bg-teal-soft text-teal-dark" : "text-foreground hover:bg-background"
                   }`}
                 >
@@ -126,7 +131,7 @@ export function MapSidebar({
             <li>
               <Link
                 href="/admin"
-                className="block rounded-[10px] px-2.5 py-2 text-xs font-semibold text-foreground no-underline hover:bg-background"
+                className="flex min-h-[44px] items-center rounded-[10px] px-2.5 text-xs font-semibold text-foreground no-underline hover:bg-background"
               >
                 Admin
               </Link>
@@ -155,6 +160,8 @@ export function MapSidebar({
         <LayerControl
           visibility={visibility}
           selectedLayerId={selectedLayerId}
+          availableLayers={availableLayers}
+          cobertura={territorio.cobertura}
           allowRestricted={allowRestricted}
           onToggle={onToggle}
           onSelect={onSelect}
@@ -162,7 +169,7 @@ export function MapSidebar({
       </div>
 
       <p className="border-t border-line px-5 py-3 text-xs leading-5 text-muted">
-        Datos curados de {territorio.nombre}. Toca una capa para ver fuente, escala y limitaciones.
+        Capas de {territorio.nombre}. Toca una capa para ver fuente, escala y limitaciones.
       </p>
     </aside>
   );

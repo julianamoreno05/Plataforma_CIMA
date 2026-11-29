@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { MunicipioSelect } from "@/components/territory/MunicipioSelect";
+import { findMunicipio } from "@/data/municipios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import { useAuthStore } from "@/store/auth-store";
+import { useTerritorioStore } from "@/store/territorio-store";
 
 const features = [
   {
@@ -50,28 +53,46 @@ const features = [
 export function HomeView() {
   const hydrated = useAuthHydrated();
   const session = useAuthStore((state) => state.session);
+  const municipio = useTerritorioStore((state) => state.municipio);
+  const territorio = findMunicipio(municipio);
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col">
       {/* Hero */}
-      <section className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-12 px-8 py-14">
-        <div className="min-w-0 flex-1 basis-[440px]">
+      <section className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-10 px-4 py-10 sm:px-8 sm:py-14">
+        <div className="min-w-0 flex-1 basis-[320px] sm:basis-[440px]">
           <p className="text-xs font-bold uppercase tracking-[2px] text-teal">
             PLATAFORMA CIMA
           </p>
-          <h1 className="mt-2.5 text-[46px] font-bold leading-[1.1]">
+          <h1 className="mt-2.5 text-3xl font-bold leading-[1.12] sm:text-[46px]">
             Entiende tu territorio con información clara
           </h1>
-          <p className="mt-4 max-w-[520px] text-[19px] leading-[1.5] text-muted">
+          <p className="mt-4 max-w-[520px] text-base leading-[1.5] text-muted sm:text-[19px]">
             Consulta mapas, alertas y biodiversidad del Magdalena Caldense en
             lenguaje sencillo, y sigue trabajando aunque no tengas internet.
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
+
+          <div className="mt-6 max-w-xs space-y-2">
+            <MunicipioSelect
+              id="home-municipio-select"
+              label="Elige tu municipio"
+            />
+            {territorio.cobertura === "minimo" ? (
+              <p
+                role="status"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950"
+              >
+                Datos de demostración: cobertura mínima
+              </p>
+            ) : null}
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-3">
             <Link
               href="/mapa"
               className="flex min-h-[48px] items-center rounded-[10px] bg-teal px-6 text-[17px] font-bold text-white no-underline hover:bg-teal-dark"
             >
-              Abrir el mapa
+              Abrir el mapa de {territorio.nombre}
             </Link>
             {hydrated && !session ? (
               <Link
@@ -85,14 +106,14 @@ export function HomeView() {
         </div>
 
         {/* Map preview */}
-        <div className="relative min-w-0 flex-1 basis-[440px] overflow-hidden rounded-[20px] border border-line bg-[#F2F3F0]" style={{ height: 380 }}>
+        <div className="relative min-w-0 flex-1 basis-[320px] overflow-hidden rounded-[20px] border border-line bg-[#F2F3F0] sm:basis-[440px]" style={{ height: 380 }}>
           <svg
             viewBox="0 0 900 700"
             preserveAspectRatio="xMidYMid slice"
             width="100%"
             height="100%"
             role="img"
-            aria-label="Vista previa del mapa de Samaná con capas y alertas"
+            aria-label={`Vista previa del mapa de ${territorio.nombre} con capas y alertas`}
             className="absolute inset-0 block"
           >
             <rect width="900" height="700" fill="#F2F3F0" />
@@ -101,16 +122,20 @@ export function HomeView() {
             <path d="M610 0 C600 120 650 200 620 320 C600 420 640 520 600 700" fill="none" stroke="#C9D3DA" strokeWidth="6" />
             <polygon points="40,230 430,90 740,80 900,300 800,470 640,520 330,590 140,440" fill="#2F7D4B" fillOpacity="0.42" stroke="#2F7D4B" strokeWidth="2" />
             <polygon points="300,250 560,210 700,310 520,400 290,330" fill="#0F766E" fillOpacity="0.5" stroke="#0F766E" strokeWidth="2" />
-            <text x="420" y="500" fontSize="22" fontWeight="600" fill="#1F2933" fontFamily="'Source Sans 3', sans-serif">Samaná</text>
+            <text x="420" y="500" fontSize="22" fontWeight="600" fill="#1F2933" fontFamily="'Source Sans 3', sans-serif">{territorio.nombre}</text>
             <circle cx="235" cy="310" r="12" fill="#D97706" stroke="#FFFFFF" strokeWidth="3" />
             <circle cx="470" cy="470" r="12" fill="#D97706" stroke="#FFFFFF" strokeWidth="3" />
           </svg>
           <div className="absolute right-4 bottom-4 left-4 rounded-xl border border-line border-l-4 border-l-[#D97706] bg-white px-4 py-3">
             <p className="text-xs font-bold uppercase tracking-[1px] text-[#B45309]">
-              ATENCIÓN · REVISAR
+              {territorio.cobertura === "minimo"
+                ? "DATOS DE DEMOSTRACIÓN · COBERTURA MÍNIMA"
+                : "ATENCIÓN · REVISAR"}
             </p>
             <p className="mt-0.5 text-base font-bold">
-              Se ve menos bosque en dos zonas
+              {territorio.cobertura === "minimo"
+                ? `${territorio.nombre}: capas de ejemplo listas para prueba offline`
+                : "Se ve menos bosque en dos zonas"}
             </p>
           </div>
         </div>

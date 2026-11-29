@@ -1,6 +1,6 @@
-import { ALL_TERRITORIAL_FEATURES } from "@/data/capas-territorio";
+import { CAPAS_POR_MUNICIPIO } from "@/data/capas";
 import { MAP_LAYERS } from "@/data/map-layers";
-import { findMunicipio } from "@/data/territorios";
+import { findMunicipio } from "@/data/municipios";
 import { formatDate } from "@/lib/format";
 import type { Role } from "@/types/auth";
 import type { Incertidumbre } from "@/types/chat";
@@ -58,53 +58,23 @@ const STATIC_DOCS: KnowledgeDoc[] = [
   {
     municipio: "samana",
     textoTecnico:
-      "Samaná (2026-03): Bosque húmedo premontano con NDVI medio 0.72 en zonas núcleo; alerta puntual de tala en bosque de niebla y deslizamiento en vía a Florencia (escala 10 m, Sentinel-2 + reportes CIMA).",
+      "Datos de demostración (Samaná, 2026-03): Bosque húmedo premontano con registros simulados de cobertura y alertas puntuales en vía a Florencia y bosque de niebla.",
     textoCotidiano:
-      "En Samaná el bosque principal se mantiene verde, pero la comunidad reportó un derrumbe en la vía a Florencia y un punto de tala en bosque de niebla que conviene revisar.",
-    fuente: "Paquete curado Samaná · Sentinel-2 / ASORURAL (2026-03-04)",
-    accionSugerida: "Verificar en campo el punto de alerta junto a líderes de ASORURAL.",
+      "En Samaná (datos de demostración) el mapa muestra el bosque principal y alertas de ejemplo en la vía a Florencia y en bosque de niebla que conviene revisar en campo.",
+    fuente: "Datos de demostración · Paquete curado Samaná (2026-03-04)",
+    accionSugerida: "Verificar en campo los puntos de alerta junto a líderes locales.",
     terminos: ["samana", "florencia", "berlin", "bosque", "ndvi", "cobertura", "deslizamiento", "tala", "quema"],
   },
   {
     municipio: "samana",
     restringido: true,
     textoTecnico:
-      "Registro biocultural protegido en Berlín, Samaná: ruta de intercambio de semillas criollas documentada con Las Semillas del Campo (consentimiento comunitario vigente).",
+      "Datos de demostración · Registro biocultural protegido en Berlín: ruta de intercambio de semillas criollas con consentimiento comunitario vigente.",
     textoCotidiano:
-      "En Berlín (Samaná) la asociación Las Semillas del Campo resguarda rutas de semillas tradicionales que solo son visibles para miembros autorizados.",
-    fuente: "Repositorio Biocultural · Las Semillas del Campo (2026-02-15)",
+      "En Berlín existe un registro biocultural protegido de rutas de semillas tradicionales visible únicamente para miembros autorizados.",
+    fuente: "Datos de demostración · Repositorio Biocultural Comunitario (2026-02-15)",
     accionSugerida: "Mantener reserva territorial y no compartir coordenadas fuera de la organización.",
     terminos: ["semillas", "criollas", "biocultural", "sagrado", "tradicional", "berlin"],
-  },
-  {
-    municipio: "norcasia",
-    textoTecnico:
-      "Norcasia (2026-03): Bosque ribereño en la cuenca del río La Miel y embalse Amaní. Se registra alerta comunitaria por posible afectación minera y turbidez en quebrada afluente.",
-    textoCotidiano:
-      "En Norcasia se protege el bosque al borde del río La Miel, pero hay un aviso comunitario sobre posible minería que podría estar enturbiando una quebrada.",
-    fuente: "Paquete curado Norcasia · Monitoreo hídrico CIMA (2026-03-04)",
-    accionSugerida: "Revisar la calidad del agua en la quebrada y reportar evidencia en Mis notas.",
-    terminos: ["norcasia", "miel", "amani", "mineria", "agua", "quebrada", "rio", "alerta", "cobertura"],
-  },
-  {
-    municipio: "victoria",
-    textoTecnico:
-      "Victoria (2026-03): Corredor de avifauna (179 especies registradas en Magdalena Caldense) con alerta por cambio de cobertura hacia monocultivo en ladera.",
-    textoCotidiano:
-      "En Victoria los Vigías Ambientales registraron cambio de bosque nativo hacia monocultivo en una ladera, lo cual puede afectar nacimientos de agua y aves locales.",
-    fuente: "Vigías Ambientales por Victoria · Inventario UCaldas/GBIF (2026-03-04)",
-    accionSugerida: "Comparar el periodo 2024-08 vs 2026-03 en el mapa y revisar nacimientos de agua.",
-    terminos: ["victoria", "vigias", "aguacate", "monocultivo", "aves", "biodiversidad", "cobertura", "alerta"],
-  },
-  {
-    municipio: "ladorada",
-    textoTecnico:
-      "La Dorada (2026-03): Índices agroclimáticos CHIRPS/IMERG señalan estrés térmico (>35 °C) en pasturas y alerta preventiva por creciente en quebrada La Mandinga.",
-    textoCotidiano:
-      "En La Dorada hace mucho calor (>35 °C) lo que seca el pasto del ganado, y además hay alerta de posible creciente en la quebrada La Mandinga por lluvias fuertes.",
-    fuente: "CHIRPS / GPM IMERG · Paquete curado La Dorada (2026-03-04)",
-    accionSugerida: "Evaluar sombrío con GanaderíaRegenerativa IA y vigilar niveles de la quebrada.",
-    terminos: ["dorada", "calor", "temperatura", "ganado", "leche", "mandinga", "inundacion", "sequia", "spei", "alerta"],
   },
   {
     textoTecnico:
@@ -117,35 +87,41 @@ const STATIC_DOCS: KnowledgeDoc[] = [
   },
   {
     textoTecnico:
-      "El sistema aplica control de acceso basado en roles (Líder, Investigador, Admin) y registra consultas sin respuesta para auditoría comunitaria.",
+      "El sistema aplica control de acceso basado en roles (visitante, lider_productor, organizacion, administrador) y registra consultas sin respuesta para auditoría comunitaria.",
     textoCotidiano:
       "Al registrarte tu cuenta queda Pendiente hasta que un administrador la apruebe y asigne tu rol, cuidando quién puede ver información sensible.",
     fuente: "Gobernanza y Acceso · Plataforma CIMA",
     accionSugerida: "Revisa tu estado en Ingresar o solicita aprobación a tu organización.",
-    terminos: ["registro", "rol", "roles", "pendiente", "permiso", "administrador", "lider", "investigador"],
+    terminos: ["registro", "rol", "roles", "pendiente", "permiso", "administrador", "lider", "organizacion"],
   },
 ];
 
 function buildFeatureDocs(municipio: MunicipioId): KnowledgeDoc[] {
   const territory = findMunicipio(municipio);
-  return ALL_TERRITORIAL_FEATURES.filter((f) => f.properties?.municipio === municipio).map((f) => {
-    const props = f.properties ?? {};
-    const capaId = String(props.capa ?? "cobertura");
-    const layer = MAP_LAYERS.find((l) => l.id === capaId);
-    const nombre = String(props.nombre ?? "Elemento territorial");
-    const detalle = String(props.detalle ?? "");
-    const restringido = props.sensibilidad === "restringido" || capaId === "biocultural";
+  const collection = CAPAS_POR_MUNICIPIO[municipio] ?? CAPAS_POR_MUNICIPIO.samana;
 
-    return {
-      municipio,
-      restringido,
-      textoTecnico: `[${territory.nombre}] Capa ${layer?.label ?? capaId}: ${nombre}. ${detalle} (Escala: ${layer?.escala ?? "Regional"}, Fecha: ${formatDate(layer?.fecha ?? "2026-03-04")}).`,
-      textoCotidiano: `En ${territory.nombre}, en la capa de ${layer?.label ?? capaId}, está registrado «${nombre}». ${detalle}`,
-      fuente: layer?.fuente ?? "Paquete curado Plataforma CIMA",
-      accionSugerida: "Haz clic en el elemento en el mapa para ver sus metadatos y limitaciones.",
-      terminos: [nombre, capaId, layer?.label ?? "", territory.nombre, detalle],
-    };
-  });
+  return collection.features
+    .filter((f) => f.properties?.capa !== "limite")
+    .map((f) => {
+      const props = f.properties ?? {};
+      const capaId = String(props.capa ?? "cobertura");
+      const layer = MAP_LAYERS.find((l) => l.id === capaId);
+      const nombre = String(props.nombre ?? "Elemento territorial");
+      const detalle = String(props.detalle ?? "");
+      const isDemo = Boolean(props.demo);
+      const restringido = props.sensibilidad === "restringido" || capaId === "biocultural";
+      const demoPrefix = isDemo ? "Datos de demostración · " : "";
+
+      return {
+        municipio,
+        restringido,
+        textoTecnico: `[${territory.nombre}] ${demoPrefix}Capa ${layer?.label ?? capaId}: ${nombre}. ${detalle} (Escala: ${layer?.escala ?? "Regional"}, Fecha: ${formatDate(String(props.fecha ?? layer?.fecha ?? "2026-03-04"))}).`,
+        textoCotidiano: `En ${territory.nombre} (${isDemo ? "datos de demostración" : "paquete curado"}), en la capa de ${layer?.label ?? capaId}, está registrado «${nombre}». ${detalle}`,
+        fuente: String(props.fuente ?? layer?.fuente ?? "Datos de demostración · Plataforma CIMA"),
+        accionSugerida: "Haz clic en el elemento en el mapa para ver sus metadatos y limitaciones.",
+        terminos: [nombre, capaId, layer?.label ?? "", territory.nombre, detalle],
+      };
+    });
 }
 
 function scoreDoc(question: string, doc: KnowledgeDoc): number {

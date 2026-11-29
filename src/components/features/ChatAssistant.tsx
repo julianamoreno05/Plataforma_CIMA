@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { findMunicipio } from "@/data/territorios";
+import { findMunicipio } from "@/data/municipios";
 import { useSpeechInput, useSpeechOutput } from "@/hooks/use-speech";
 import { getAuditDb } from "@/lib/audit-db";
 import { loadHistorialLocal, saveHistorial } from "@/lib/historial-db";
@@ -13,7 +13,7 @@ import { historialSimulado } from "@/mocks/chat";
 import { consultarAsistenteTerritorial } from "@/services/ragService";
 import { useAssistantPanel } from "@/store/assistant-panel";
 import { useAuthStore } from "@/store/auth-store";
-import { useTerritoryStore } from "@/store/territory-store";
+import { useTerritorioStore } from "@/store/territorio-store";
 import type { HistorialChat, IncertidumbreChat, MensajeChat } from "@/types";
 import type { MunicipioId } from "@/types/map";
 
@@ -24,15 +24,15 @@ const QUICK_PROMPTS: Record<MunicipioId, string[]> = {
     "¿Qué rutas de semillas hay en Berlín?",
   ],
   norcasia: [
-    "¿Qué alerta hay en Norcasia sobre el río La Miel?",
-    "¿Cómo está la biodiversidad en Norcasia?",
-  ],
-  victoria: [
-    "¿Qué cambios de cobertura reportan en Victoria?",
+    "¿Qué capas de ejemplo hay en Norcasia?",
     "¿Qué es CacaoSmart?",
   ],
-  ladorada: [
-    "¿Qué alertas climáticas hay en La Dorada?",
+  victoria: [
+    "¿Qué capas de ejemplo hay en Victoria?",
+    "¿Qué es CacaoSmart?",
+  ],
+  "la-dorada": [
+    "¿Qué capas de ejemplo hay en La Dorada?",
     "¿Cómo ayuda GanaderíaRegenerativa IA?",
   ],
 };
@@ -46,7 +46,7 @@ const uncertaintyClass: Record<IncertidumbreChat, string> = {
 export function ChatAssistant() {
   const open = useAssistantPanel((state) => state.open);
   const closePanel = useAssistantPanel((state) => state.closePanel);
-  const municipio = useTerritoryStore((state) => state.municipio);
+  const municipio = useTerritorioStore((state) => state.municipio);
   const session = useAuthStore((state) => state.session);
   const territorio = findMunicipio(municipio);
 

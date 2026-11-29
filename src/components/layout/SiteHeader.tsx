@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { MunicipioSelect } from "@/components/territory/MunicipioSelect";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
-import { useOnlineSyncStatus } from "@/hooks/use-online-status";
+import { useOnlineConnectionStatus } from "@/hooks/use-online-status";
 import { useAuthStore } from "@/store/auth-store";
 import { roleLabel } from "@/types/auth";
 
-function formatSyncDate(iso: string | null): string {
+function formatConnectionDate(iso: string | null): string {
   if (!iso) {
     return "Sin registro";
   }
@@ -27,7 +28,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const hydrated = useAuthHydrated();
-  const { online, lastSync } = useOnlineSyncStatus();
+  const { online, lastConnection } = useOnlineConnectionStatus();
   const session = useAuthStore((state) => state.session);
   const logout = useAuthStore((state) => state.logout);
 
@@ -76,9 +77,10 @@ export function SiteHeader() {
               {online ? "En línea" : "Sin conexión"}
             </span>
             <span className="text-xs font-medium text-muted">
-              Última sinc.: {formatSyncDate(lastSync)}
+              Última conexión: {formatConnectionDate(lastConnection)}
             </span>
           </div>
+          <MunicipioSelect id="header-municipio-select" label="Municipio" compact />
         </div>
 
         {/* Nav */}

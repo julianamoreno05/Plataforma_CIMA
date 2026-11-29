@@ -11,7 +11,7 @@ import type {
   StyleSpecification,
 } from "maplibre-gl";
 import { findMapLayer, MAP_LAYERS } from "@/data/map-layers";
-import { findMunicipio, MUNICIPIOS } from "@/data/territorios";
+import { findMunicipio, MUNICIPIOS } from "@/data/municipios";
 import { boundsForLayer } from "@/lib/geojson-bounds";
 import type { LayerFocus, LayerId, MunicipioId } from "@/types/map";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -45,6 +45,27 @@ function createOfflineStyle(
         type: "background",
         paint: {
           "background-color": "#F6F7F6",
+        },
+      },
+      {
+        id: "limite-fill",
+        type: "fill",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "limite"],
+        paint: {
+          "fill-color": "#0F766E",
+          "fill-opacity": 0.06,
+        },
+      },
+      {
+        id: "limite-line",
+        type: "line",
+        source: "capas-territorio",
+        filter: ["==", ["get", "capa"], "limite"],
+        paint: {
+          "line-color": "#0F766E",
+          "line-width": 2,
+          "line-dasharray": [4, 3],
         },
       },
       {
@@ -112,13 +133,18 @@ function createOfflineStyle(
   };
 }
 
-function buildPopupContent(layerLabel: string, nombre: string, detalle: string | null): HTMLElement {
+function buildPopupContent(
+  layerLabel: string,
+  nombre: string,
+  detalle: string | null,
+  isDemo: boolean,
+): HTMLElement {
   const wrapper = document.createElement("div");
   wrapper.className = "space-y-1 text-xs text-[#1F2933]";
 
   const badge = document.createElement("p");
   badge.className = "font-bold uppercase tracking-wide text-[#0F766E]";
-  badge.textContent = layerLabel;
+  badge.textContent = isDemo ? `${layerLabel} · Datos de demostración` : layerLabel;
   wrapper.appendChild(badge);
 
   const title = document.createElement("p");
@@ -141,7 +167,12 @@ interface MapCanvasProps {
   collection: FeatureCollection;
   visibility: Record<LayerId, boolean>;
   focus: LayerFocus | null;
-  onFeatureSelect: (layerId: LayerId, featureName: string, detalle?: string | null) => void;
+  onFeatureSelect: (
+    layerId: LayerId,
+    featureName: string,
+    detalle?: string | null,
+    demo?: boolean,
+  ) => void;
 }
 
 export function MapCanvas({
@@ -187,7 +218,7 @@ export function MapCanvas({
       map = new maplibregl.Map({
         container,
         style: createOfflineStyle(collectionRef.current, visibilityRef.current),
-        center: initialTerritory.center,
+        center: initialTerritory.centro,
         zoom: initialTerritory.zoom,
         attributionControl: false,
         locale: {
@@ -207,7 +238,7 @@ export function MapCanvas({
           "pointer-events-none rounded-full border border-[#0F766E]/30 bg-white/95 px-2.5 py-0.5 text-xs font-bold text-[#1F2933] shadow-sm";
         el.textContent = item.nombre;
         const marker = new maplibregl.Marker({ element: el, anchor: "center" })
-          .setLngLat(item.center)
+          .setLngLat(item.centro)
           .addTo(map);
         markers.push(marker);
       }
@@ -216,6 +247,11 @@ export function MapCanvas({
         if (disposed || !map) {
           return;
         }
+        map.fitBounds(initialTerritory.bounds, {
+          padding: { top: 64, bottom: 64, left: 48, right: 48 },
+          duration: 0,
+          maxZoom: 12.5,
+        });
         map.on("click", (event) => handleClick(event, maplibregl.Popup));
         map.on("mousemove", handleMouseMove);
         setReady(true);
@@ -257,14 +293,15 @@ export function MapCanvas({
         typeof feature?.properties?.detalle === "string"
           ? feature.properties.detalle
           : null;
+      const isDemo = Boolean(feature?.properties?.demo);
 
       popupRef.current?.remove();
       popupRef.current = new PopupClass({ closeButton: true, maxWidth: "260px" })
         .setLngLat(event.lngLat)
-        .setDOMContent(buildPopupContent(layer.label, nombre, detalle))
+        .setDOMContent(buildPopupContent(layer.label, nombre, detalle, isDemo))
         .addTo(current);
 
-      onFeatureSelectRef.current(layer.id, nombre, detalle);
+      onFeatureSelectRef.current(layer.id, nombre, detalle, isDemo);
     }
 
     function handleMouseMove(event: MapLayerMouseEvent) {
@@ -290,7 +327,7 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update GeoJSON data when municipio, periodo, or permissions change
+  // Actualizar datos GeoJSON cuando cambia municipio, periodo o permisos
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) {
@@ -302,21 +339,22 @@ export function MapCanvas({
     }
   }, [ready, collection]);
 
-  // Fly to municipality when municipio changes
+  // Ajustar encuadre con fitBounds al cambiar de municipio
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) {
       return;
     }
+    popupRef.current?.remove();
     const info = findMunicipio(municipio);
-    map.flyTo({
-      center: info.center,
-      zoom: info.zoom,
-      duration: 800,
+    map.fitBounds(info.bounds, {
+      padding: { top: 64, bottom: 64, left: 48, right: 48 },
+      duration: 700,
+      maxZoom: 12.5,
     });
   }, [ready, municipio]);
 
-  // Update layer visibility
+  // Actualizar visibilidad de capas
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) {
@@ -332,7 +370,7 @@ export function MapCanvas({
     }
   }, [ready, visibility]);
 
-  // Fit bounds on layer focus
+  // Enfocar límites de una capa al seleccionarla
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !focus) {
