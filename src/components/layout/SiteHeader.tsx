@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { MunicipioSelect } from "@/components/territory/MunicipioSelect";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
 import { useOnlineConnectionStatus } from "@/hooks/use-online-status";
+import { purgeSensitiveLocalData } from "@/lib/sync-engine";
 import { useAuthStore } from "@/store/auth-store";
 import { roleLabel } from "@/types/auth";
 
@@ -32,7 +33,12 @@ export function SiteHeader() {
   const session = useAuthStore((state) => state.session);
   const logout = useAuthStore((state) => state.logout);
 
-  function handleLogout() {
+  async function handleLogout() {
+    await purgeSensitiveLocalData(
+      session
+        ? { usuarioId: session.id, usuarioNombre: session.nombre }
+        : { usuarioId: "visitante", usuarioNombre: "Visitante" },
+    );
     logout();
     router.push("/login");
   }

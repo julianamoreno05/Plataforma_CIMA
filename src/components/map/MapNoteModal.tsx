@@ -3,9 +3,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { findMunicipio } from "@/data/territorios";
+import { findMunicipio } from "@/data/municipios";
 import { useOnlineStatus } from "@/hooks/use-online-status";
-import { getNotesDb, type NoteCategory, type NoteVisibility } from "@/lib/notes-db";
+import type { NoteCategory, NoteVisibility } from "@/lib/notes-db";
+import { saveNotaLocal, syncOutbox } from "@/lib/sync-engine";
 import { useAuthStore } from "@/store/auth-store";
 import type { MunicipioId } from "@/types/map";
 
@@ -43,25 +44,31 @@ export function MapNoteModal({ municipio, onClose, onSaved }: MapNoteModalProps)
 
     setSaving(true);
     try {
-      const syncStatus = online ? "synced" : "pending";
-      await getNotesDb().notes.add({
-        clientId: crypto.randomUUID(),
+      const actor = {
+        usuarioId: session?.id ?? "visitante",
+        usuarioNombre: session?.nombre ?? "Visitante local",
+      };
+
+      await saveNotaLocal({
         municipio,
         titulo: titulo.trim(),
         contenido: contenido.trim(),
-        categoria,
+        categoria: categoria === "respuesta" ? "ambiental" : categoria,
         visibilidad,
-        consentimiento: true,
-        autor: session?.nombre ?? "Visitante local",
-        coordenadas: `${territorio.center[1].toFixed(3)}, ${territorio.center[0].toFixed(3)}`,
-        syncStatus,
-        createdAt: new Date().toISOString(),
+        coordenadas: `${territorio.centro[1].toFixed(3)}, ${territorio.centro[0].toFixed(3)}`,
+        actor,
       });
-      onSaved(
-        syncStatus === "pending"
-          ? "Nota guardada sin conexión. Quedó en cola para sincronizar."
-          : "Nota territorial guardada y sincronizada.",
-      );
+
+      if (online) {
+        const summary = await syncOutbox({ actor });
+        onSaved(
+          summary.synced > 0
+            ? "Nota guardada localmente y sincronizada (v1)."
+            : "Nota guardada localmente en cola de sincronización.",
+        );
+      } else {
+        onSaved("Nota guardada sin conexión. Quedó en el outbox para sincronizar.");
+      }
       onClose();
     } catch {
       setError("No se pudo guardar la nota en el almacenamiento local.");

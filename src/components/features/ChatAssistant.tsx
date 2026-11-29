@@ -9,7 +9,7 @@ import { findMunicipio } from "@/data/municipios";
 import { useSpeechInput, useSpeechOutput } from "@/hooks/use-speech";
 import { getAuditDb } from "@/lib/audit-db";
 import { loadHistorialLocal, saveHistorial } from "@/lib/historial-db";
-import { getNotesDb } from "@/lib/notes-db";
+import { saveRespuestaParaDespues, syncOutbox } from "@/lib/sync-engine";
 import { traducirRespuestaAnexoB } from "@/lib/traductor";
 import { historialSimulado } from "@/mocks/chat";
 import { consultarAsistente } from "@/services/ragService";
@@ -208,21 +208,32 @@ export function ChatAssistant() {
     }
   }
 
-  async function guardarComoNota(mensaje: MensajeChat) {
+  async function guardarParaDespues(mensaje: MensajeChat) {
     try {
-      await getNotesDb().notes.add({
-        clientId: crypto.randomUUID(),
+      const claseDato = mensaje.anexoB?.evidencia.some((e) => e.nivel === "restringido")
+        ? "restringido"
+        : mensaje.anexoB?.evidencia.some((e) => e.nivel === "comunitario")
+          ? "comunitario"
+          : "abierto";
+
+      const actor = {
+        usuarioId: session?.id ?? "visitante",
+        usuarioNombre: session?.nombre ?? "Visitante local",
+      };
+
+      await saveRespuestaParaDespues({
         municipio,
         titulo: `Respuesta del asistente (${territorio.nombre})`,
         contenido: textoVisible(mensaje),
-        categoria: "respuesta",
-        visibilidad: "privada",
-        consentimiento: true,
-        autor: session?.nombre ?? "Visitante local",
         fuente: mensaje.fuentes.join(" · ") || "Asistente CIMA",
-        syncStatus: navigator.onLine ? "synced" : "pending",
-        createdAt: new Date().toISOString(),
+        claseDato,
+        actor,
       });
+
+      if (navigator.onLine) {
+        void syncOutbox({ actor });
+      }
+
       setSavedNoticeId(mensaje.id);
       window.setTimeout(() => setSavedNoticeId(null), 2500);
     } catch {
@@ -558,10 +569,12 @@ export function ChatAssistant() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void guardarComoNota(mensaje)}
+                    onClick={() => void guardarParaDespues(mensaje)}
                     className="min-h-[36px] rounded-md border border-line bg-white px-2.5 py-1 text-xs font-semibold text-teal hover:bg-teal-soft"
                   >
-                    {savedNoticeId === mensaje.id ? "Guardada en Mis notas ✓" : "Guardar nota"}
+                    {savedNoticeId === mensaje.id
+                      ? "Guardada para después ✓"
+                      : "Guardar para después"}
                   </button>
                 </div>
               ) : null}
