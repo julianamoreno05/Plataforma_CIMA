@@ -1,28 +1,46 @@
-# CONTEXTO DEL PROYECTO: Plataforma CIMA (MVP Desktop)
-Eres un desarrollador experto en Next.js, React, TypeScript, Tailwind CSS e integración de IA (Ollama/LangChain).
+# CONTEXTO DEL PROYECTO: Plataforma CIMA (MVP PWA)
 
-## STACK Y ENTORNO
-- Frontend: Next.js 14+ (App Router), TypeScript, Tailwind CSS. **Enfoque Desktop-first** (no móvil por ahora).
-- Mapas: MapLibre GL JS (los datos de capas serán exportados de QGIS/ArcGIS como GeoJSON simulados).
-- IA/Backend: Ollama (Llama 3) + LangChain/LangGraph (simularemos las respuestas en el front para la maqueta, pero la estructura debe estar lista).
-- Datos Locales: IndexedDB (Dexie.js) para historial de chat y cola de archivos offline.
-- Voz: Web Speech API (español).
+## STACK
+- Next.js 15 (App Router), TypeScript estricto, Tailwind CSS 4.
+- Mapas: MapLibre GL JS.
+- Datos locales: Dexie (IndexedDB). Estado: Zustand.
+- No agregar dependencias sin explicar para qué se necesitan.
 
-## FLUJO DE NEGOCIO Y ROLES
-1. Registro: El usuario se registra -> Simular envío de correo -> Confirmación -> Estado "Pendiente".
-2. Admin: El administrador (vista separada) acepta el registro y asigna el rol (Ej. Líder Comunitario, Investigador).
-3. Asistente (C1/C3): 
-   - Integrado con la UI.
-   - Permite guardar historial.
-   - Entrada y salida por voz (español).
-   - Botón de "Transferir a un humano" (contacto).
-4. Subida de archivos: Solo subida (no edición). Si está offline, el archivo entra en una cola de espera hasta que se sincronice.
+## PRODUCTO Y DISEÑO
+- PWA offline-first, MOBILE-FIRST y responsive. Se prueba en 390 px y 1280 px. Ya NO es "desktop-first".
+- Accesibilidad objetivo WCAG 2.2 AA:
+  - Contraste mínimo 4.5:1.
+  - Objetivos táctiles de al menos 44 px.
+  - Foco visible en todos los elementos interactivos.
+  - Etiquetas asociadas en todos los formularios.
+- Paleta:
+  - Teal `#0F766E`
+  - Verde `#2F7D4B`
+  - Naranja `#D97706`
+  - Fondo `#F6F7F6`
+  - Texto `#1F2933`
 
-## DISEÑO Y UI/UX
-- Estilo institucional (estilo BIOS/ACEMATE).
-- Colores: Gris muy claro, textos oscuros, acento Verde/Teal.
-- Mapa: Controles de encendido/apagado de capas (QGIS/ArcGIS style).
+## ROLES
+- `visitante` (sin sesión)
+- `lider_productor`
+- `organizacion`
+- `administrador`
 
-## REGLAS ESTRICTAS
-- La IA no alucina: Si no hay datos, devuelve abstención.
-- El código debe ser modular y usar TypeScript estricto.
+## CLASES DE DATOS
+- `abierto`
+- `comunitario`
+- `restringido`
+- `derivado`: hereda siempre la restricción más alta de sus fuentes.
+
+## REGLAS DE LA IA
+- La IA no inventa: toda respuesta cita fuentes que existan en el corpus.
+- Si no hay soporte suficiente, se abstiene y explica el siguiente paso.
+- Nunca presentar una probabilidad como certeza ni una recomendación como orden.
+
+## DATOS SIMULADOS
+- Todo dato simulado se marca visiblemente como "Datos de demostración".
+- No inventar cifras ni fuentes.
+
+## FLUJO DE TRABAJO
+- Después de cada cambio ejecutar `npm run build` y `npm run lint` (0 errores).
+- Código modular y TypeScript estricto.
