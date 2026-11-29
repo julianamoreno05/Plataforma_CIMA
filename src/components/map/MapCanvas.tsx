@@ -17,6 +17,7 @@ import type { LayerFocus, LayerId, MunicipioId } from "@/types/map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 const QUERY_LAYER_IDS = [
+  "cobertura-base-fill",
   "cobertura-fill",
   "biodiversidad-fill",
   "biocultural-fill",
@@ -69,10 +70,38 @@ function createOfflineStyle(
         },
       },
       {
+        id: "cobertura-base-fill",
+        type: "fill",
+        source: "capas-territorio",
+        filter: [
+          "all",
+          ["==", ["get", "capa"], "cobertura"],
+          ["==", ["get", "periodo"], "2024-08"],
+        ],
+        layout: layout("cobertura"),
+        paint: { "fill-color": "#0F766E", "fill-opacity": 0.35 },
+      },
+      {
+        id: "cobertura-base-line",
+        type: "line",
+        source: "capas-territorio",
+        filter: [
+          "all",
+          ["==", ["get", "capa"], "cobertura"],
+          ["==", ["get", "periodo"], "2024-08"],
+        ],
+        layout: layout("cobertura"),
+        paint: { "line-color": "#0B5C55", "line-width": 1.5, "line-dasharray": [3, 2] },
+      },
+      {
         id: "cobertura-fill",
         type: "fill",
         source: "capas-territorio",
-        filter: ["==", ["get", "capa"], "cobertura"],
+        filter: [
+          "all",
+          ["==", ["get", "capa"], "cobertura"],
+          ["!=", ["get", "periodo"], "2024-08"],
+        ],
         layout: layout("cobertura"),
         paint: { "fill-color": "#2F7D4B", "fill-opacity": 0.42 },
       },
@@ -80,7 +109,11 @@ function createOfflineStyle(
         id: "cobertura-line",
         type: "line",
         source: "capas-territorio",
-        filter: ["==", ["get", "capa"], "cobertura"],
+        filter: [
+          "all",
+          ["==", ["get", "capa"], "cobertura"],
+          ["!=", ["get", "periodo"], "2024-08"],
+        ],
         layout: layout("cobertura"),
         paint: { "line-color": "#1F5C36", "line-width": 1.5 },
       },
@@ -167,6 +200,8 @@ interface MapCanvasProps {
   collection: FeatureCollection;
   visibility: Record<LayerId, boolean>;
   focus: LayerFocus | null;
+  compareMode?: boolean;
+  compareBlend?: number;
   onFeatureSelect: (
     layerId: LayerId,
     featureName: string,
@@ -180,6 +215,8 @@ export function MapCanvas({
   collection,
   visibility,
   focus,
+  compareMode = false,
+  compareBlend = 100,
   onFeatureSelect,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -370,6 +407,30 @@ export function MapCanvas({
     }
   }, [ready, visibility]);
 
+  // Ajustar opacidad al deslizar comparación de cobertura (2024-08 vs 2026-03)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) {
+      return;
+    }
+    const ratio = Math.max(0, Math.min(1, compareBlend / 100));
+    if (compareMode) {
+      if (map.getLayer("cobertura-base-fill")) {
+        map.setPaintProperty("cobertura-base-fill", "fill-opacity", 0.45 * (1 - ratio));
+      }
+      if (map.getLayer("cobertura-fill")) {
+        map.setPaintProperty("cobertura-fill", "fill-opacity", 0.45 * ratio);
+      }
+    } else {
+      if (map.getLayer("cobertura-base-fill")) {
+        map.setPaintProperty("cobertura-base-fill", "fill-opacity", 0.42);
+      }
+      if (map.getLayer("cobertura-fill")) {
+        map.setPaintProperty("cobertura-fill", "fill-opacity", 0.42);
+      }
+    }
+  }, [ready, compareMode, compareBlend]);
+
   // Enfocar límites de una capa al seleccionarla
   useEffect(() => {
     const map = mapRef.current;
@@ -405,6 +466,9 @@ export function MapCanvas({
 function styleLayerIds(layerId: LayerId): string[] {
   if (layerId === "alertas") {
     return ["alertas-circle"];
+  }
+  if (layerId === "cobertura") {
+    return ["cobertura-base-fill", "cobertura-base-line", "cobertura-fill", "cobertura-line"];
   }
   return [`${layerId}-fill`, `${layerId}-line`];
 }
