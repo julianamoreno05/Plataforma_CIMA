@@ -18,6 +18,9 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      "public/maplibre-gl-worker.js",
+      "playwright-report/**",
+      "test-results/**",
     ],
   },
 ];
