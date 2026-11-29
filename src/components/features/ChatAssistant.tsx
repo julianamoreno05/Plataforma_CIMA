@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { GlossaryText } from "@/components/glossary/GlossaryText";
 import { Button } from "@/components/ui/Button";
 import { findMunicipio } from "@/data/municipios";
 import { useSpeechInput, useSpeechOutput } from "@/hooks/use-speech";
 import { getAuditDb } from "@/lib/audit-db";
 import { loadHistorialLocal, saveHistorial } from "@/lib/historial-db";
 import { getNotesDb } from "@/lib/notes-db";
+import { traducirRespuestaAnexoB } from "@/lib/traductor";
 import { historialSimulado } from "@/mocks/chat";
 import { consultarAsistente } from "@/services/ragService";
 import { useAssistantPanel } from "@/store/assistant-panel";
@@ -66,6 +68,7 @@ export function ChatAssistant() {
   const territorio = findMunicipio(municipio);
 
   const [modoTecnico, setModoTecnico] = useState(false);
+  const [modosPorMensaje, setModosPorMensaje] = useState<Record<string, "cotidiano" | "tecnico">>({});
   const [mensajes, setMensajes] = useState<MensajeChat[]>(historialSimulado.mensajes);
   const [guardadoLocal, setGuardadoLocal] = useState(false);
   const [draft, setDraft] = useState("");
@@ -126,12 +129,24 @@ export function ChatAssistant() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [contactoAbierto]);
 
+  function esModoTecnico(mensajeId: string): boolean {
+    const override = modosPorMensaje[mensajeId];
+    if (override) {
+      return override === "tecnico";
+    }
+    return modoTecnico;
+  }
+
   function textoVisible(mensaje: MensajeChat): string {
     if (mensaje.rol === "user") return mensaje.textoCotidiano;
+    const tecnico = esModoTecnico(mensaje.id);
     if (mensaje.anexoB) {
-      return formatAnexoBForSpeech(mensaje.anexoB, modoTecnico);
+      if (tecnico) {
+        return formatAnexoBForSpeech(mensaje.anexoB, true);
+      }
+      return traducirRespuestaAnexoB(mensaje.anexoB).textoCompleto;
     }
-    return modoTecnico ? mensaje.textoTecnico : mensaje.textoCotidiano;
+    return tecnico ? mensaje.textoTecnico : mensaje.textoCotidiano;
   }
 
   async function enviar(texto: string) {
@@ -290,6 +305,8 @@ export function ChatAssistant() {
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {mensajes.map((mensaje) => {
           const anexo = mensaje.anexoB;
+          const tecnicoActivo = esModoTecnico(mensaje.id);
+          const traduccion = anexo && !tecnicoActivo ? traducirRespuestaAnexoB(anexo) : null;
           const confianza: ConfianzaNivel =
             mensaje.confianza ??
             (mensaje.incertidumbre === "Baja"
@@ -307,27 +324,134 @@ export function ChatAssistant() {
                   : "mr-1 border border-line bg-background"
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                {anexo ? (
-                  <div className="min-w-0 flex-1 space-y-2.5">
-                    {/* Badges de estado */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${confidenceClass[anexo.confianza]}`}
-                      >
-                        Confianza {anexo.confianza}
+              {/* Interruptor individual Técnico / Cotidiano en cada respuesta del asistente */}
+              {mensaje.rol === "assistant" ? (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                  <div
+                    role="group"
+                    aria-label="Nivel de lenguaje de esta respuesta"
+                    className="inline-flex rounded-full border border-line bg-white p-0.5 text-[11px] font-bold"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={!tecnicoActivo}
+                      onClick={() =>
+                        setModosPorMensaje((prev) => ({ ...prev, [mensaje.id]: "cotidiano" }))
+                      }
+                      className={`min-h-[32px] rounded-full px-2.5 ${
+                        !tecnicoActivo ? "bg-teal text-white" : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      Cotidiano
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={tecnicoActivo}
+                      onClick={() =>
+                        setModosPorMensaje((prev) => ({ ...prev, [mensaje.id]: "tecnico" }))
+                      }
+                      className={`min-h-[32px] rounded-full px-2.5 ${
+                        tecnicoActivo ? "bg-teal text-white" : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      Técnico
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${confidenceClass[anexo?.confianza ?? confianza]}`}
+                    >
+                      Confianza {anexo?.confianza ?? confianza}
+                    </span>
+                    {anexo?.abstencion ? (
+                      <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+                        Abstención
                       </span>
-                      {anexo.abstencion ? (
-                        <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-950">
-                          Abstención
-                        </span>
-                      ) : null}
-                      {anexo.coberturaMinima ? (
-                        <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
-                          Cobertura mínima
-                        </span>
-                      ) : null}
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex items-start justify-between gap-2">
+                {anexo && traduccion ? (
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    {anexo.coberturaMinima ? (
+                      <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                        Datos de demostración: cobertura mínima
+                      </span>
+                    ) : null}
+
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-teal">
+                        Explicación cotidiana (toca o pasa sobre términos subrayados)
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-foreground">
+                        <GlossaryText text={traduccion.textoPrincipal} />
+                      </p>
                     </div>
+
+                    <div className="rounded-md border border-line bg-white px-2.5 py-2 text-xs leading-5 text-muted">
+                      <p>
+                        <strong className="text-foreground">Periodo:</strong>{" "}
+                        {traduccion.detallesTecnicosPreservados.periodo} ·{" "}
+                        <strong className="text-foreground">Unidad:</strong>{" "}
+                        {traduccion.detallesTecnicosPreservados.unidad}
+                      </p>
+                      <p className="mt-0.5">
+                        <strong className="text-foreground">Escala:</strong>{" "}
+                        <GlossaryText text={traduccion.detallesTecnicosPreservados.escala} /> ·{" "}
+                        <strong className="text-foreground">Incertidumbre:</strong>{" "}
+                        <GlossaryText text={traduccion.detallesTecnicosPreservados.incertidumbre} />
+                      </p>
+                    </div>
+
+                    {anexo.evidencia.length > 0 ? (
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                          Fuentes verificadas ({anexo.evidencia.length})
+                        </p>
+                        <ul className="mt-1 space-y-1 text-xs text-muted">
+                          {anexo.evidencia.map((item) => (
+                            <li
+                              key={item.id}
+                              className="rounded-md border border-line bg-white px-2.5 py-1.5"
+                            >
+                              <span className="font-mono text-[11px] font-semibold text-teal">
+                                [{item.id}]
+                              </span>{" "}
+                              <span className="font-semibold text-foreground">{item.titulo}</span>
+                              <span className="block text-[11px] text-muted">
+                                {item.fuente} · {item.fecha}
+                                {item.demo ? " · Datos de demostración" : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    <div className="rounded-md bg-amber-50/80 px-2.5 py-2 text-xs leading-5 text-amber-950">
+                      <p>
+                        <strong>Limitaciones: </strong>
+                        <GlossaryText text={traduccion.detallesTecnicosPreservados.limitaciones} />
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        <GlossaryText text={traduccion.noUsarPara} />
+                      </p>
+                    </div>
+
+                    <p className="text-xs leading-5 text-foreground">
+                      <strong>Orientación sugerida (no es una orden): </strong>
+                      <GlossaryText text={traduccion.recomendacion} />
+                    </p>
+                  </div>
+                ) : anexo ? (
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    {anexo.coberturaMinima ? (
+                      <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                        Datos de demostración: cobertura mínima
+                      </span>
+                    ) : null}
 
                     {/* Resumen */}
                     <div>
@@ -400,17 +524,15 @@ export function ChatAssistant() {
                         {anexo.accionSugerida}
                       </p>
                     </div>
-
-                    {/* Protección */}
-                    {modoTecnico || anexo.abstencion ? (
-                      <p className="border-t border-line pt-2 text-[11px] leading-4 text-muted">
-                        <span className="font-semibold text-foreground">Protección: </span>
-                        {anexo.proteccion}
-                      </p>
-                    ) : null}
                   </div>
                 ) : (
-                  <p className="whitespace-pre-line">{textoVisible(mensaje)}</p>
+                  <p className="whitespace-pre-line">
+                    {mensaje.rol === "assistant" && !tecnicoActivo ? (
+                      <GlossaryText text={textoVisible(mensaje)} />
+                    ) : (
+                      textoVisible(mensaje)
+                    )}
+                  </p>
                 )}
 
                 <button
@@ -431,15 +553,9 @@ export function ChatAssistant() {
 
               {mensaje.rol === "assistant" ? (
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
-                  {!anexo ? (
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${confidenceClass[confianza]}`}
-                    >
-                      Confianza {confianza}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-muted">{anexo.proteccion}</span>
-                  )}
+                  <span className="text-[11px] text-muted">
+                    {anexo ? anexo.proteccion : "Corpus verificado CIMA"}
+                  </span>
                   <button
                     type="button"
                     onClick={() => void guardarComoNota(mensaje)}
