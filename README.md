@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Plataforma CIMA
 
-## Getting Started
+**Conexión Inteligente por el Magdalena Caldense** — Aplicación web progresiva (PWA) *offline-first*, *mobile-first* y accesible (WCAG 2.2 AA) construida con Next.js 15 (App Router), TypeScript estricto, Tailwind CSS 4, MapLibre GL JS, Dexie (IndexedDB) y Zustand.
 
-First, run the development server:
+## Desarrollo local
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Regenerar iconos PWA
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Los iconos PNG (`192x192`, `512x512` y variantes `maskable`) ubicados en `public/icons/` se generan sin dependencias externas mediante:
 
-## Learn More
+```bash
+node scripts/generate-pwa-icons.mjs
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Cómo probar el modo offline
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+El Service Worker (`public/sw.js`) se registra únicamente en **producción** para evitar interferencias con el recargado en caliente de desarrollo.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Compila e inicia el servidor de producción:
+   ```bash
+   npm run build
+   npm start
+   ```
+2. Abre [http://localhost:3000/mapa](http://localhost:3000/mapa) en Chrome o Edge.
+3. Abre **DevTools → Application → Service Workers** y verifica que `/sw.js` esté activo (`activated and is running`) y que exista el caché `cima-v1` en **Cache Storage** con el *app shell*, las rutas principales y los assets de `/_next/static/*`.
+4. Verifica en el encabezado el indicador **En línea** junto a la fecha de **Última sinc.**.
+5. Abre **DevTools → Network**, marca la casilla **Offline** y confirma que el encabezado cambia inmediatamente a **Sin conexión** conservando la última fecha de sincronización.
+6. Recarga (`F5` / `Ctrl+R`) cada una de las rutas y comprueba que abren sin errores en consola y con el mapa local + capas GeoJSON operativas:
+   - `/`
+   - `/mapa`
+   - `/archivos`
+   - `/glosario`
+   - `/notas`
+   - `/login`
+   - `/register`
+   - `/admin`
+7. Para probar la página de respaldo offline (`/offline.html`), navega sin conexión a una ruta que no haya sido visitada ni precacheada (por ejemplo, `/ruta-no-cacheada`).
+8. Para validar instalabilidad, ejecuta **DevTools → Lighthouse** (en modo normal, con red activa) y verifica el manifiesto (`/manifest.webmanifest`), los iconos PNG 192/512 (incluyendo `maskable`) y el Service Worker activo.
 
-## Deploy on Vercel
+## Verificación
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run lint
+npm run build
+```
