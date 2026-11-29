@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0F766E" />
+    <title>Sin conexión | Plataforma CIMA</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #f6f7f6;
+        color: #1f2933;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 480px;
+        background: #ffffff;
+        border: 1px solid #d9e2dc;
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: 0 4px 16px rgba(15, 118, 110, 0.08);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #fef3c7;
+        color: #78350f;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      h1 {
+        margin: 16px 0 8px;
+        font-size: 24px;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0 0 18px;
+        font-size: 16px;
+        line-height: 1.5;
+        color: #475569;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      a,
+      button {
+        min-height: 44px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-size: 15px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .primary {
+        background: #0f766e;
+        color: #ffffff;
+        border: none;
+      }
+      .secondary {
+        background: #ffffff;
+        color: #1f2933;
+        border: 1px solid #cbd5e1;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #d97706;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge" role="status">Sin conexión</span>
+      <h1>No se pudo cargar esta página sin internet</h1>
+      <p>
+        Plataforma CIMA mantiene disponibles sin conexión las rutas principales y las capas
+        territoriales guardadas en el dispositivo.
+      </p>
+      <div class="actions">
+        <a class="primary" href="/mapa">Ir al mapa offline</a>
+        <a class="secondary" href="/">Ir al inicio</a>
+        <button class="secondary" type="button" onclick="window.location.reload()">
+          Reintentar
+        </button>
+      </div>
+    </main>
+  </body>
+</html>

@@ -3,13 +3,31 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
+import { useOnlineSyncStatus } from "@/hooks/use-online-status";
 import { useAuthStore } from "@/store/auth-store";
 import { roleLabel } from "@/types/auth";
+
+function formatSyncDate(iso: string | null): string {
+  if (!iso) {
+    return "Sin registro";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "Sin registro";
+  }
+  return new Intl.DateTimeFormat("es-CO", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
 
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const hydrated = useAuthHydrated();
+  const { online, lastSync } = useOnlineSyncStatus();
   const session = useAuthStore((state) => state.session);
   const logout = useAuthStore((state) => state.logout);
 
@@ -20,20 +38,48 @@ export function SiteHeader() {
 
   return (
     <header className="border-b border-line bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-8 py-3">
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-3.5">
-          <span
-            className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-teal text-xl font-bold text-white"
-            aria-hidden="true"
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-8">
+        {/* Logo y estado de conexión */}
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <Link href="/" className="flex items-center gap-3 no-underline">
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-teal text-xl font-bold text-white"
+              aria-hidden="true"
+            >
+              C
+            </span>
+            <span>
+              <span className="block text-[17px] font-bold leading-tight text-foreground">
+                Plataforma CIMA
+              </span>
+              <span className="block text-[13px] text-muted">Magdalena Caldense</span>
+            </span>
+          </Link>
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-2"
           >
-            C
-          </span>
-          <span>
-            <span className="block text-[17px] font-bold leading-tight">Plataforma CIMA</span>
-            <span className="block text-[13px] text-muted">Acceso institucional</span>
-          </span>
-        </Link>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+                online
+                  ? "bg-teal-soft text-teal-dark"
+                  : "bg-amber-100 text-amber-950"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  online ? "bg-teal" : "bg-[#D97706]"
+                }`}
+                aria-hidden="true"
+              />
+              {online ? "En línea" : "Sin conexión"}
+            </span>
+            <span className="text-xs font-medium text-muted">
+              Última sinc.: {formatSyncDate(lastSync)}
+            </span>
+          </div>
+        </div>
 
         {/* Nav */}
         <nav
@@ -42,9 +88,11 @@ export function SiteHeader() {
         >
           <NavItem href="/" pathname={pathname}>Inicio</NavItem>
           <NavItem href="/mapa" pathname={pathname}>Mapa</NavItem>
+          <NavItem href="/notas" pathname={pathname}>Mis notas</NavItem>
+          <NavItem href="/glosario" pathname={pathname}>Glosario</NavItem>
           <NavItem href="/archivos" pathname={pathname}>Archivos</NavItem>
           {hydrated && session?.role === "admin" ? (
-            <NavItem href="/admin" pathname={pathname}>Administración</NavItem>
+            <NavItem href="/admin" pathname={pathname}>Admin</NavItem>
           ) : null}
           {hydrated && !session ? (
             <>
@@ -55,7 +103,7 @@ export function SiteHeader() {
           {hydrated && session ? (
             <div className="ml-2 flex items-center gap-3 border-l border-line pl-4">
               <div className="text-right">
-                <p className="max-w-48 truncate text-sm font-semibold">{session.nombre}</p>
+                <p className="max-w-40 truncate text-sm font-semibold">{session.nombre}</p>
                 <p className="text-xs font-semibold text-teal">{roleLabel(session.role)}</p>
               </div>
               <button
@@ -86,7 +134,7 @@ function NavItem({
   return (
     <Link
       href={href}
-      className={`flex min-h-[44px] items-center px-3.5 no-underline ${
+      className={`flex min-h-[44px] items-center px-3 no-underline ${
         active
           ? "font-bold text-teal"
           : "font-semibold text-muted hover:text-teal"
