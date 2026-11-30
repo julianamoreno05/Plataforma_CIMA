@@ -32,6 +32,7 @@ const links = [
   { href: "/notas", label: "Mis notas" },
   { href: "/glosario", label: "Glosario" },
   { href: "/archivos", label: "Archivos" },
+  { href: "/acerca", label: "Acerca" },
 ];
 
 export function MapSidebar({
