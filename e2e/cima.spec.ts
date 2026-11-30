@@ -29,15 +29,17 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     await page.getByRole("button", { name: "Guardar para después" }).last().click();
     await expect(page.getByText("Guardada para después ✓")).toBeVisible();
 
-    // 5. Reconectar y sincronizar en /notas sin duplicados
+    // 5. Reconectar y sincronizar en /notas sin duplicados (soporta auto-sync al reconectar o clic manual)
     await context.setOffline(false);
     await page.goto("/notas");
     const syncBtn = page.getByRole("button", { name: /Sincronizar outbox/i });
-    await expect(page.getByRole("button", { name: /Sincronizar outbox \(1\)/i })).toBeVisible({ timeout: 10_000 });
-    await syncBtn.click();
-    await expect(page.getByText(/enviadas sin duplicados/i)).toBeVisible({ timeout: 15_000 });
+    await expect(syncBtn).toBeVisible({ timeout: 10_000 });
+    if (await syncBtn.isEnabled()) {
+      await syncBtn.click();
+    }
     await expect(page.getByRole("button", { name: /Sincronizar outbox \(0\)/i })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Respuestas guardadas (1)")).toBeVisible();
+    await expect(page.getByText("Vigente").first()).toBeVisible({ timeout: 10_000 });
   });
 
   test("conflicto 409 y resolución explícita sin sobrescribir en silencio", async ({ page }) => {
@@ -90,7 +92,7 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
   test("auditoría de accesibilidad Axe (sin violaciones críticas) en pantallas principales", async ({
     page,
   }) => {
-    for (const route of ["/", "/glosario", "/notas", "/login"]) {
+    for (const route of ["/", "/glosario", "/notas", "/acerca", "/login"]) {
       await page.goto(route);
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
@@ -98,6 +100,29 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
       const critical = results.violations.filter((v) => v.impact === "critical");
       expect(critical, `Violaciones críticas en ${route}`).toEqual([]);
     }
+  });
+
+  test("Anexo C: muestra versión, fuentes y cambia a Sin conexión al apagar la red", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/mapa");
+    const footer = page.getByTestId("estado-sistema");
+    await expect(footer).toBeVisible();
+    await expect(footer.getByText(/v0\.1\.0/).locator("visible=true").first()).toBeVisible();
+    await expect(footer.getByText("En línea").locator("visible=true").first()).toBeVisible();
+
+    await context.setOffline(true);
+    await expect(footer.getByText("Sin conexión").locator("visible=true").first()).toBeVisible();
+    await context.setOffline(false);
+
+    // En /acerca un visitante ve fuentes abiertas pero nunca el sitio restringido
+    await page.goto("/acerca");
+    await expect(
+      page.getByRole("heading", { name: /Acerca de Plataforma CIMA/i }),
+    ).toBeVisible();
+    await expect(page.getByText("Sitio sensible de prueba")).toHaveCount(0);
+    await expect(page.getByText("Patrimonio Biocultural")).toHaveCount(0);
   });
 });
 
