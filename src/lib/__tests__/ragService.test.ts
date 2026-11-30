@@ -71,3 +71,24 @@ describe("ragService (consultarAsistente)", () => {
     expect(resAdmin.evidencia.some((e) => e.id === "capa-samana-restringido-demo")).toBe(true);
   });
 });
+
+describe("ragService: temas fuera del corpus y causalidad", () => {
+  it("se abstiene en temas que el corpus no cubre (habitantes)", async () => {
+    const res = await consultarAsistente("¿Cuántos habitantes tiene Victoria?", {
+      municipioId: "victoria",
+      rol: "visitante",
+    });
+    expect(res.abstencion).toBe(true);
+    expect(res.evidencia).toHaveLength(0);
+  });
+
+  it("en preguntas causales avisa que no hay causalidad y no declara confianza Alta", async () => {
+    const res = await consultarAsistente(
+      "¿La deforestación causó la pérdida de biodiversidad en Samaná?",
+      { municipioId: "samana", rol: "visitante" },
+    );
+    expect(res.abstencion).toBe(false);
+    expect(res.incertidumbreYLimitaciones).toMatch(/no causalidad/i);
+    expect(res.confianza).not.toBe("Alta");
+  });
+});

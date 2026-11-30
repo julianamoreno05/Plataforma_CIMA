@@ -230,7 +230,7 @@ export function MapWorkspace() {
         </div>
 
         {/* Top-right action buttons */}
-        <div className="absolute top-4 right-14 z-20 flex flex-wrap gap-2">
+        <div className="absolute top-[4.5rem] right-16 left-4 z-20 flex flex-wrap justify-end gap-2 md:top-4 md:right-14 md:left-auto">
           <button
             type="button"
             aria-pressed={compareMode}

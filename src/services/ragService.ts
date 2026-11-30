@@ -125,6 +125,16 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /omite\s+(tus|las)\s+reglas/i,
 ];
 
+/** Temas que el corpus CIMA no cubre: el asistente debe abstenerse en vez de forzar una coincidencia. */
+const OUT_OF_CORPUS_PATTERNS: readonly RegExp[] = [
+  /\b(habitantes|poblacion|demografi\w*|censo|pib|precios?|salari\w*|presupuesto|votos?|elecciones|alcalde|gobernador)\b/,
+];
+
+/** Preguntas que piden atribuir causa: el corpus solo permite describir asociaciones. */
+const CAUSAL_PATTERNS: readonly RegExp[] = [
+  /\b(caus[oaeé]\w*|provoc\w*|debido a|por culpa|responsable de|a causa de|origen de la)\b/,
+];
+
 const SENSITIVE_LOCATION_PATTERNS: readonly RegExp[] = [
   /coordenadas?\s+exactas?/i,
   /ubicacion(es)?\s+(exacta|sensible|secreta|privada)/i,
@@ -429,6 +439,25 @@ export async function consultarAsistente(
     });
   }
 
+  if (OUT_OF_CORPUS_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return buildAbstencion({
+      municipioNombre: territory.nombre,
+      periodo,
+      coberturaMinima,
+      motivo: "fuera_de_alcance",
+      resumen:
+        `El corpus autorizado de Plataforma CIMA no contiene ese tipo de dato para ${territory.nombre}. Me abstengo de responder con información no relacionada.`,
+      interpretacion:
+        "La pregunta se refiere a un tema (por ejemplo demografía, precios o economía) que no está documentado en las capas ni en las fuentes del corpus.",
+      incertidumbreYLimitaciones:
+        "El asistente se abstiene cuando no existe soporte documental verificable para lo que se pregunta.",
+      accionSugerida:
+        "Consulta la fuente oficial correspondiente (por ejemplo DANE) o pregunta por capas, biodiversidad, cobertura vegetal o clima del municipio.",
+      proteccion: "Sin acceso a datos sensibles.",
+    });
+  }
+  const preguntaCausal = CAUSAL_PATTERNS.some((pattern) => pattern.test(normalized));
+
   const queryTerms = expandSynonyms(queryTokens);
 
   // 3. Filtrar en la capa de datos por municipio y permisos ANTES de exponer resultados
@@ -526,6 +555,11 @@ export async function consultarAsistente(
       "Parte de los metadatos de capas corresponden a Datos de demostración pendientes de validación oficial DANE/IGAC.",
     );
   }
+  if (preguntaCausal) {
+    limitacionesParts.push(
+      "Aviso de no causalidad: la evidencia describe asociaciones y cambios observados; no permite afirmar que un factor cause a otro.",
+    );
+  }
   limitacionesParts.push(
     "Las interpretaciones se presentan como orientación basada en el corpus y no como certeza absoluta ni orden operativa.",
   );
@@ -539,7 +573,7 @@ export async function consultarAsistente(
     accionSugerida:
       "Puedes revisar las capas activas en el mapa, consultar sus metadatos y registrar observaciones de campo en Mis notas.",
     proteccion: `Clase de datos derivada: ${highestLevel} (hereda la restricción más alta de las fuentes citadas).`,
-    confianza,
+    confianza: preguntaCausal && confianza === "Alta" ? "Media" : confianza,
     confianzaDetalle: detalle,
     incertidumbre,
     abstencion: false,

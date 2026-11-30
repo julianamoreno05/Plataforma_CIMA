@@ -15,7 +15,7 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     // 2. Ir al mapa
     await page.getByRole("link", { name: /Abrir el mapa/i }).click();
     await page.waitForURL("**/mapa");
-    await expect(page.getByText("Datos de demostración: cobertura mínima").first()).toBeVisible();
+    await expect(page.getByText("Datos de demostración: cobertura mínima").locator("visible=true").first()).toBeVisible();
 
     // 3. Abrir asistente y preguntar
     await page.getByRole("button", { name: "Asistente" }).click();
@@ -33,10 +33,11 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     await context.setOffline(false);
     await page.goto("/notas");
     const syncBtn = page.getByRole("button", { name: /Sincronizar outbox/i });
-    if (await syncBtn.isEnabled()) {
-      await syncBtn.click();
-    }
-    await expect(page.getByText("Vigente").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: /Sincronizar outbox \(1\)/i })).toBeVisible({ timeout: 10_000 });
+    await syncBtn.click();
+    await expect(page.getByText(/enviadas sin duplicados/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: /Sincronizar outbox \(0\)/i })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Respuestas guardadas (1)")).toBeVisible();
   });
 
   test("conflicto 409 y resolución explícita sin sobrescribir en silencio", async ({ page }) => {
@@ -46,6 +47,7 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     await page.locator("#nota-contenido").fill("Observación inicial en campo.");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Guardar nota/i }).click();
+    await expect(page.locator("#nota-titulo")).toBeHidden();
 
     await page.goto("/notas");
     await expect(page.getByText("Nota prueba conflicto")).toBeVisible();
@@ -53,7 +55,7 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
 
     await expect(page.getByText(/Conflicto de versión \(409\)/i)).toBeVisible({ timeout: 10_000 });
     await page.getByRole("button", { name: "Conservar ambas" }).click();
-    await expect(page.getByText(/copia local/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: /\(copia local\)/i })).toBeVisible({ timeout: 10_000 });
   });
 
   test("capa restringida oculta para lider_productor y visible para administrador", async ({
@@ -78,7 +80,11 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     await page.waitForURL("**/admin");
 
     await page.goto("/mapa");
-    await expect(page.getByText("Patrimonio Biocultural").first()).toBeVisible();
+    const abrirCapas = page.getByRole("button", { name: /^Capas \(/ });
+    if (await abrirCapas.isVisible()) {
+      await abrirCapas.click();
+    }
+    await expect(page.getByText("Patrimonio Biocultural").locator("visible=true").first()).toBeVisible();
   });
 
   test("auditoría de accesibilidad Axe (sin violaciones críticas) en pantallas principales", async ({
@@ -93,4 +99,13 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
       expect(critical, `Violaciones críticas en ${route}`).toEqual([]);
     }
   });
+});
+
+test("capa restringida no es descargable sin autorización", async ({ request }) => {
+  expect((await request.get("/capas/restringido-samana.geojson")).status()).toBe(404);
+  expect((await request.get("/api/capas/restringida/samana")).status()).toBe(403);
+  const ok = await request.get("/api/capas/restringida/samana", {
+    headers: { "x-cima-rol": "administrador", "x-cima-ambiente": "autorizado" },
+  });
+  expect(ok.status()).toBe(200);
 });

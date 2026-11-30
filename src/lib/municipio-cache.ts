@@ -9,7 +9,7 @@ import type { MunicipioId } from "@/types/map";
 
 export const DATA_CACHE_NAME = "cima-data-v1";
 const RESTRICTED_GEOJSON_BY_MUNICIPIO: Partial<Record<MunicipioId, string>> = {
-  samana: "/capas/restringido-samana.geojson",
+  samana: "/api/capas/restringida/samana",
 };
 
 /**
@@ -84,7 +84,10 @@ export async function cacheMunicipioGeoJson(
     if (allowRestricted && baseCollection) {
       const restrictedUrl = RESTRICTED_GEOJSON_BY_MUNICIPIO[municipioId];
       if (restrictedUrl && navigator.onLine) {
-        const restrictedRes = await fetch(restrictedUrl, { cache: "no-store" });
+        const restrictedRes = await fetch(restrictedUrl, {
+          cache: "no-store",
+          headers: { "x-cima-rol": "administrador", "x-cima-ambiente": "autorizado" },
+        });
         if (restrictedRes.ok) {
           const restrictedData = (await restrictedRes.json()) as FeatureCollection;
           return {
