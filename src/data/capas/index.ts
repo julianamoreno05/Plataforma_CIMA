@@ -17,6 +17,20 @@ export const CAPAS_POR_MUNICIPIO: Record<MunicipioId, FeatureCollection> = {
   "la-dorada": laDoradaRaw as FeatureCollection,
 };
 
+export const CAPAS_VERSION: Record<MunicipioId, string> = {
+  samana: "samana-2026-03-04-demo",
+  norcasia: "norcasia-2026-03-04-demo",
+  victoria: "victoria-2026-03-04-demo",
+  "la-dorada": "la-dorada-2026-03-04-demo",
+};
+
+export const CAPAS_FECHA: Record<MunicipioId, string> = {
+  samana: "2026-03-04",
+  norcasia: "2026-03-04",
+  victoria: "2026-03-04",
+  "la-dorada": "2026-03-04",
+};
+
 function resolveFeatureClass(props: Record<string, unknown>): ClaseDatoBase {
   const raw = props.sensibilidad;
   if (raw === "restringido" || raw === "comunitario" || raw === "abierto") {
