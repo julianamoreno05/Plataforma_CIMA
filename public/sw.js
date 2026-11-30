@@ -1,5 +1,5 @@
 // subir el número en cada despliegue
-const CACHE_NAME = "cima-v2";
+const CACHE_NAME = "cima-v3";
 const DATA_CACHE_NAME = "cima-data-v1";
 const OFFLINE_FALLBACK = "/offline.html";
 
@@ -12,6 +12,7 @@ const PAGE_ROUTES = [
   "/admin",
   "/glosario",
   "/notas",
+  "/acerca",
 ];
 
 const SHELL_ASSETS = [
