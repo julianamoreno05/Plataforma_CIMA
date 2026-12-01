@@ -25,9 +25,10 @@ Las comunidades y organizaciones del Magdalena Caldense enfrentan brechas de con
 
 ## Instalación
 
-Requisitos: Node.js 20+ y npm.
+Requisitos: Node.js `22.12.0` (definido en `.nvmrc` y `package.json#engines`) y npm `>=10`.
 
 ```bash
+nvm use
 npm ci
 npm run dev
 ```
@@ -37,6 +38,27 @@ Abre [http://localhost:3000](http://localhost:3000). Para regenerar los iconos P
 ```bash
 node scripts/generate-pwa-icons.mjs
 ```
+
+## Reproducir desde un entorno limpio
+
+Sigue estos pasos exactos en una carpeta nueva para reproducir la compilación, las pruebas unitarias, las pruebas E2E/accesibilidad y el modo demostración:
+
+```bash
+git clone https://github.com/julianamoreno05/Plataforma_CIMA.git
+cd Plataforma_CIMA
+nvm use
+npm ci
+npm run verify
+npx playwright install
+npx playwright test
+npm run demo
+```
+
+### Gestión de secretos
+
+- **Qué NO se sube al repositorio**: archivos `.env`, `.env.local`, `.env.*.local`, claves API, tokens de acceso, contraseñas reales, certificados (`*.pem`) ni conjuntos de datos comunitarios o restringidos reales. Todos los archivos `.env*` están excluidos en `.gitignore` salvo `.env.example`.
+- **Dónde van las variables**: para desarrollo local, copia `.env.example` a `.env.local` (ignorado por Git). En entornos de integración continua o despliegue, configúralas en **GitHub Actions Secrets / Variables** o en el gestor de secretos de la plataforma de hosting.
+- **Credenciales de demostración**: las cuentas listadas en la sección siguiente (`admin@cima.local`, `lider@cima.local`, `demo1@cima.local`, `demo2@cima.local`) son exclusivamente usuarios ficticios de demostración sin acceso a sistemas reales.
 
 ## Usuarios demo por rol
 
