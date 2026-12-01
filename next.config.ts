@@ -17,7 +17,13 @@ function resolveCommitSha(): string {
 }
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   outputFileTracingRoot: path.resolve(process.cwd()),
+  // La API de capa restringida lee el GeoJSON con fs en tiempo de ejecución:
+  // el tracing estático no lo detecta, así que se incluye explícitamente en standalone.
+  outputFileTracingIncludes: {
+    "/api/capas/restringida/[municipio]": ["./src/server-data/**/*"],
+  },
   env: {
     NEXT_PUBLIC_COMMIT_SHA: resolveCommitSha(),
   },
