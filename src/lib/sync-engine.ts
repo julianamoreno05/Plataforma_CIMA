@@ -818,31 +818,37 @@ export async function purgeSensitiveLocalData(actor?: SyncActor): Promise<number
 
     removed += sensitiveNotas.length + sensitiveResps.length;
 
-    await db.transaction("rw", db.notas, db.respuestas, db.outbox, db.notes, async () => {
-      for (const n of sensitiveNotas) {
-        await db.notas.delete(n.id);
-      }
-      for (const r of sensitiveResps) {
-        await db.respuestas.delete(r.id);
-      }
-      const ops = await db.outbox.toArray();
-      for (const op of ops) {
-        if (
-          sensitiveIds.has(op.entityId) ||
-          op.payload.claseDato === "comunitario" ||
-          op.payload.claseDato === "restringido"
-        ) {
-          await db.outbox.delete(op.opId);
+    await db.transaction(
+      "rw",
+      [db.notas, db.respuestas, db.outbox, db.notes, db.consultas],
+      async () => {
+        for (const n of sensitiveNotas) {
+          await db.notas.delete(n.id);
         }
-      }
-      const legacyNotes = await db.notes.toArray();
-      for (const ln of legacyNotes) {
-        const cls = deriveClaseDato(ln.categoria, ln.visibilidad);
-        if ((cls === "comunitario" || cls === "restringido") && ln.id !== undefined) {
-          await db.notes.delete(ln.id);
+        for (const r of sensitiveResps) {
+          await db.respuestas.delete(r.id);
         }
-      }
-    });
+        const ops = await db.outbox.toArray();
+        for (const op of ops) {
+          if (
+            sensitiveIds.has(op.entityId) ||
+            op.payload.claseDato === "comunitario" ||
+            op.payload.claseDato === "restringido"
+          ) {
+            await db.outbox.delete(op.opId);
+          }
+        }
+        const legacyNotes = await db.notes.toArray();
+        for (const ln of legacyNotes) {
+          const cls = deriveClaseDato(ln.categoria, ln.visibilidad);
+          if ((cls === "comunitario" || cls === "restringido") && ln.id !== undefined) {
+            await db.notes.delete(ln.id);
+          }
+        }
+        // Purgar también la tabla de observabilidad de consultas al cerrar sesión
+        await db.consultas.clear();
+      },
+    );
 
     if (actor) {
       await logAudit({

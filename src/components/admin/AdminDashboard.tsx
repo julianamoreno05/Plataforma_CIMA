@@ -6,15 +6,27 @@ import { ApproveRoleModal } from "@/components/admin/ApproveRoleModal";
 import { PendingUsersTable } from "@/components/admin/PendingUsersTable";
 import { buttonClass } from "@/components/ui/Button";
 import { MAP_LAYERS } from "@/data/map-layers";
-import { MUNICIPIOS } from "@/data/territorios";
+import { MUNICIPIOS } from "@/data/municipios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
-import { getAuditDb, type AuditEntry } from "@/lib/audit-db";
+import {
+  APP_VERSION,
+  CAPAS_FECHA,
+  CAPAS_VERSION,
+  COMMIT,
+  CORPUS_VERSION,
+} from "@/lib/app-info";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { getNotesDb, type ConsultaObservabilidadRecord } from "@/lib/notes-db";
+import {
+  calcularResumenObservabilidad,
+  esErrorRecuperacion,
+} from "@/lib/observabilidad";
+import { puede } from "@/lib/permisos";
 import { useAuthStore } from "@/store/auth-store";
-import type { Role, SessionUser } from "@/types/auth";
+import type { Role, RolUsuario, SessionUser } from "@/types/auth";
 import { roleLabel } from "@/types/auth";
 
-type AdminTab = "usuarios" | "fuentes" | "auditoria";
+type AdminTab = "usuarios" | "fuentes" | "observabilidad";
 
 export function AdminDashboard() {
   const hydrated = useAuthHydrated();
@@ -23,19 +35,22 @@ export function AdminDashboard() {
   const approveUser = useAuthStore((state) => state.approveUser);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<AdminTab>("usuarios");
-  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  const [tab, setTab] = useState<AdminTab>("observabilidad");
+  const [consultas, setConsultas] = useState<ConsultaObservabilidadRecord[]>([]);
   const closeModal = useCallback(() => setSelectedUserId(null), []);
 
+  const effectiveRol: RolUsuario = hydrated && session ? session.role : "visitante";
+  const canAdmin = puede(effectiveRol, "administrar", "abierto");
+
   useEffect(() => {
-    if (!hydrated || session?.role !== "administrador") return;
-    getAuditDb()
-      .entries.orderBy("createdAt")
+    if (!hydrated || !canAdmin) return;
+    getNotesDb()
+      .consultas.orderBy("fecha")
       .reverse()
       .toArray()
-      .then(setAuditEntries)
+      .then(setConsultas)
       .catch(() => undefined);
-  }, [hydrated, session]);
+  }, [hydrated, canAdmin]);
 
   const pending = useMemo(
     () =>
@@ -46,6 +61,16 @@ export function AdminDashboard() {
   );
   const selected = pending.find((user) => user.id === selectedUserId) ?? null;
 
+  const resumen = useMemo(() => calcularResumenObservabilidad(consultas), [consultas]);
+  const sinResponder = useMemo(
+    () => consultas.filter((c) => c.abstencion),
+    [consultas],
+  );
+  const erroresRecuperacion = useMemo(
+    () => consultas.filter(esErrorRecuperacion),
+    [consultas],
+  );
+
   if (!hydrated) {
     return (
       <main className="mx-auto max-w-6xl px-8 py-12">
@@ -54,7 +79,7 @@ export function AdminDashboard() {
     );
   }
 
-  if (!session || session.role !== "administrador") {
+  if (!canAdmin) {
     return <AdminAccessGate session={session} />;
   }
 
@@ -67,17 +92,17 @@ export function AdminDashboard() {
     }
   }
 
-  const abstenciones = auditEntries.filter((e) => e.abstencion);
-
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10 md:px-8">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:px-8">
       <header className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal">CIMA · Gobernanza</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal">
+          CIMA · Gobernanza y observabilidad
+        </p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
           Dashboard del Administrador
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-          Gestiona solicitudes de acceso, revisa las versiones de fuentes territoriales y monitorea preguntas no respondidas por el asistente.
+          Revisa la versión de las fuentes, el estado del índice, los errores de recuperación, las solicitudes sin responder y las cuentas pendientes.
         </p>
       </header>
 
@@ -86,13 +111,15 @@ export function AdminDashboard() {
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "usuarios"}
-          onClick={() => setTab("usuarios")}
+          aria-selected={tab === "observabilidad"}
+          onClick={() => setTab("observabilidad")}
           className={`min-h-[44px] rounded-[10px] px-4 text-sm font-semibold ${
-            tab === "usuarios" ? "bg-teal text-white" : "bg-white text-foreground hover:bg-teal-soft"
+            tab === "observabilidad"
+              ? "bg-teal text-white"
+              : "bg-white text-foreground hover:bg-teal-soft"
           }`}
         >
-          Solicitudes ({pending.length})
+          Observabilidad ({consultas.length})
         </button>
         <button
           type="button"
@@ -103,18 +130,18 @@ export function AdminDashboard() {
             tab === "fuentes" ? "bg-teal text-white" : "bg-white text-foreground hover:bg-teal-soft"
           }`}
         >
-          Fuentes y capas ({MAP_LAYERS.length})
+          Versión de fuentes ({MAP_LAYERS.length})
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "auditoria"}
-          onClick={() => setTab("auditoria")}
+          aria-selected={tab === "usuarios"}
+          onClick={() => setTab("usuarios")}
           className={`min-h-[44px] rounded-[10px] px-4 text-sm font-semibold ${
-            tab === "auditoria" ? "bg-teal text-white" : "bg-white text-foreground hover:bg-teal-soft"
+            tab === "usuarios" ? "bg-teal text-white" : "bg-white text-foreground hover:bg-teal-soft"
           }`}
         >
-          Auditoría de consultas ({auditEntries.length})
+          Solicitudes ({pending.length})
         </button>
       </div>
 
@@ -127,14 +154,180 @@ export function AdminDashboard() {
         </p>
       ) : null}
 
-      {tab === "usuarios" ? (
-        <>
-          <div className="mb-4 flex items-end justify-between gap-4">
-            <h2 className="text-lg font-semibold">Solicitudes pendientes</h2>
-            <p className="text-sm text-muted">{pending.length} pendientes</p>
-          </div>
-          <PendingUsersTable users={pending} onApprove={setSelectedUserId} />
-        </>
+      {tab === "observabilidad" ? (
+        <div className="space-y-6">
+          {/* (d) Resumen de observabilidad */}
+          <section aria-labelledby="resumen-observabilidad-titulo">
+            <h2 id="resumen-observabilidad-titulo" className="text-lg font-semibold">
+              Resumen de consultas al asistente
+            </h2>
+            <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-xl border border-line bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Total de consultas
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground" data-testid="metric-total">
+                  {resumen.total}
+                </p>
+              </div>
+              <div className="rounded-xl border border-line bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  % de abstención
+                </p>
+                <p
+                  className="mt-1 text-2xl font-bold text-amber-900"
+                  data-testid="metric-abstencion"
+                >
+                  {resumen.porcentajeAbstencion}%
+                </p>
+                <p className="text-xs text-muted">{resumen.abstenciones} sin responder</p>
+              </div>
+              <div className="rounded-xl border border-line bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Latencia p50
+                </p>
+                <p className="mt-1 text-2xl font-bold text-teal" data-testid="metric-p50">
+                  {resumen.p50Ms} ms
+                </p>
+              </div>
+              <div className="rounded-xl border border-line bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Latencia p95
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground" data-testid="metric-p95">
+                  {resumen.p95Ms} ms
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* (a) Versión de fuentes */}
+          <section
+            aria-labelledby="version-fuentes-titulo"
+            className="rounded-xl border border-line bg-white p-5"
+          >
+            <h2 id="version-fuentes-titulo" className="text-lg font-semibold">
+              Versión de fuentes
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              App v{APP_VERSION} ({COMMIT}) · Corpus{" "}
+              <span className="font-mono font-semibold text-foreground">{CORPUS_VERSION}</span>
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {MUNICIPIOS.map((m) => (
+                <div key={m.id} className="rounded-lg border border-line bg-background p-3 text-xs">
+                  <p className="font-bold text-foreground">{m.nombre}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-teal-dark">
+                    {CAPAS_VERSION[m.id]}
+                  </p>
+                  <p className="mt-0.5 text-muted">Vigencia: {formatDate(CAPAS_FECHA[m.id])}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* (b) Solicitudes sin responder */}
+          <section
+            aria-labelledby="solicitudes-sin-responder-titulo"
+            className="rounded-xl border border-line bg-white p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="solicitudes-sin-responder-titulo" className="text-lg font-semibold">
+                Solicitudes sin responder ({sinResponder.length})
+              </h2>
+              <span className="text-xs text-muted">Consultas con abstención = true</span>
+            </div>
+            {sinResponder.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">
+                No hay solicitudes con abstención registradas en esta sesión local.
+              </p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line bg-background text-xs uppercase text-muted">
+                      <th className="px-3 py-2.5">Fecha</th>
+                      <th className="px-3 py-2.5">Municipio</th>
+                      <th className="px-3 py-2.5">Pregunta (saneada)</th>
+                      <th className="px-3 py-2.5">Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {sinResponder.map((entry) => (
+                      <tr key={entry.id ?? `${entry.fecha}-${entry.pregunta}`}>
+                        <td className="px-3 py-2.5 text-xs text-muted">
+                          {formatDateTime(entry.fecha)}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs font-semibold capitalize">
+                          {entry.municipioId}
+                        </td>
+                        <td className="px-3 py-2.5">{entry.pregunta}</td>
+                        <td className="px-3 py-2.5">
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-950">
+                            {entry.motivoAbstencion ?? "sin_evidencia"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* (c) Errores de recuperación */}
+          <section
+            aria-labelledby="errores-recuperacion-titulo"
+            className="rounded-xl border border-line bg-white p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="errores-recuperacion-titulo" className="text-lg font-semibold">
+                Errores de recuperación ({erroresRecuperacion.length})
+              </h2>
+              <span className="text-xs text-muted">
+                Consultas sin evidencia (0 fuentes) o con confianza Baja
+              </span>
+            </div>
+            {erroresRecuperacion.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">
+                No se registran errores de recuperación en esta sesión local.
+              </p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line bg-background text-xs uppercase text-muted">
+                      <th className="px-3 py-2.5">Fecha</th>
+                      <th className="px-3 py-2.5">Pregunta (saneada)</th>
+                      <th className="px-3 py-2.5">Evidencias</th>
+                      <th className="px-3 py-2.5">Confianza</th>
+                      <th className="px-3 py-2.5">Tiempo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {erroresRecuperacion.map((entry) => (
+                      <tr key={entry.id ?? `${entry.fecha}-${entry.tiempoMs}`}>
+                        <td className="px-3 py-2.5 text-xs text-muted">
+                          {formatDateTime(entry.fecha)}
+                        </td>
+                        <td className="px-3 py-2.5">{entry.pregunta}</td>
+                        <td className="px-3 py-2.5 text-xs font-semibold">
+                          {entry.numEvidencias}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-900">
+                            {entry.confianza}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-muted">{entry.tiempoMs} ms</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
       ) : null}
 
       {tab === "fuentes" ? (
@@ -142,7 +335,9 @@ export function AdminDashboard() {
           <div className="rounded-xl border border-line bg-white p-5">
             <h2 className="text-lg font-semibold">Estado del índice y cobertura municipal</h2>
             <p className="mt-1 text-sm text-muted">
-              Territorios activos en el paquete curado v1.0:{" "}
+              Corpus activo:{" "}
+              <span className="font-mono font-semibold text-foreground">{CORPUS_VERSION}</span> ·
+              Territorios:{" "}
               <span className="font-semibold text-foreground">
                 {MUNICIPIOS.map((m) => m.nombre).join(", ")}
               </span>
@@ -170,53 +365,14 @@ export function AdminDashboard() {
         </section>
       ) : null}
 
-      {tab === "auditoria" ? (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Consultas recientes y abstenciones</h2>
-            <p className="text-sm text-muted">
-              Abstenciones registradas: <span className="font-bold text-foreground">{abstenciones.length}</span>
-            </p>
+      {tab === "usuarios" ? (
+        <>
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <h2 className="text-lg font-semibold">Solicitudes pendientes</h2>
+            <p className="text-sm text-muted">{pending.length} pendientes</p>
           </div>
-          {auditEntries.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-line bg-white p-6 text-sm text-muted">
-              Aún no se han registrado consultas en el asistente durante esta sesión local.
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-line bg-white">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line bg-background text-xs uppercase text-muted">
-                    <th className="px-4 py-3">Fecha</th>
-                    <th className="px-4 py-3">Municipio</th>
-                    <th className="px-4 py-3">Pregunta</th>
-                    <th className="px-4 py-3">Resultado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {auditEntries.map((entry) => (
-                    <tr key={entry.id ?? entry.createdAt}>
-                      <td className="px-4 py-3 text-xs text-muted">{formatDateTime(entry.createdAt)}</td>
-                      <td className="px-4 py-3 font-medium capitalize">{entry.municipio}</td>
-                      <td className="px-4 py-3">{entry.pregunta}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            entry.abstencion
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-teal-soft text-teal-dark"
-                          }`}
-                        >
-                          {entry.abstencion ? "Abstención" : `Respondida (${entry.incertidumbre})`}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+          <PendingUsersTable users={pending} onApprove={setSelectedUserId} />
+        </>
       ) : null}
 
       {selected ? (
@@ -237,7 +393,7 @@ function AdminAccessGate({ session }: { session: SessionUser | null }) {
         <p className="mt-3 text-sm leading-6 text-muted">
           {session
             ? `Tu sesión tiene el rol ${roleLabel(session.role)}. Esta vista está reservada al rol Administrador.`
-            : "Inicia sesión con una cuenta de administrador para revisar solicitudes y asignar roles."}
+            : "Inicia sesión con una cuenta de administrador para revisar solicitudes, observabilidad y fuentes."}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href={session ? "/" : "/login"} className={buttonClass()}>

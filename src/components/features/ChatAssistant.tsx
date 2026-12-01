@@ -9,6 +9,10 @@ import { findMunicipio } from "@/data/municipios";
 import { useSpeechInput, useSpeechOutput } from "@/hooks/use-speech";
 import { getAuditDb } from "@/lib/audit-db";
 import { loadHistorialLocal, saveHistorial } from "@/lib/historial-db";
+import {
+  crearRegistroConsulta,
+  registrarConsultaObservabilidad,
+} from "@/lib/observabilidad";
 import { saveRespuestaParaDespues, syncOutbox } from "@/lib/sync-engine";
 import { traducirRespuestaAnexoB } from "@/lib/traductor";
 import { historialSimulado } from "@/mocks/chat";
@@ -171,13 +175,17 @@ export function ChatAssistant() {
     try {
       const ambienteAutorizado =
         session?.role === "administrador" && Boolean(session.ambienteAutorizado ?? true);
+      const effectiveRol = session?.role ?? "visitante";
 
+      const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const result = await consultarAsistente(trimmed, {
         municipioId: municipio,
-        rol: session?.role ?? "visitante",
+        rol: effectiveRol,
         ambienteAutorizado,
         periodo,
       });
+      const elapsedMs =
+        (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
 
       const fuentesTexto = result.evidencia.map(
         (e) => `[${e.id}] ${e.fuente} (${e.fecha}, v${e.version})`,
@@ -194,17 +202,29 @@ export function ChatAssistant() {
         anexoB: result,
         estadoSincronizacion: estado,
       };
+      // Registrar observabilidad en Dexie v3 (saneado, sin contenido restringido y tolerante a fallos)
+      const consultaRecord = crearRegistroConsulta({
+        pregunta: trimmed,
+        municipioId: municipio,
+        rol: effectiveRol,
+        respuesta: result,
+        tiempoMs: elapsedMs,
+      });
+      await registrarConsultaObservabilidad(consultaRecord);
+
       setMensajes((current) => [...current, respuesta]);
 
       // Registrar en auditoría local (especialmente abstenciones para Admin)
       void getAuditDb()
         .entries.add({
-          pregunta: trimmed,
+          pregunta: consultaRecord.pregunta,
           municipio,
           abstencion: result.abstencion,
           incertidumbre: result.incertidumbre,
-          fuentes: fuentesTexto,
-          createdAt: new Date().toISOString(),
+          fuentes: result.evidencia
+            .filter((e) => e.nivel !== "restringido")
+            .map((e) => `[${e.id}] ${e.fuente} (${e.fecha}, v${e.version})`),
+          createdAt: consultaRecord.fecha,
         })
         .catch(() => undefined);
     } finally {
