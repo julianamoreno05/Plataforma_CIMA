@@ -5,13 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
-import {
-  DEMO_ADMIN,
-  DEMO_LIDER,
-  DEMO_PENDING_PASSWORD,
-  DEMO_PENDING_USERS,
-  useAuthStore,
-} from "@/store/auth-store";
+import { purgeSensitiveLocalData } from "@/lib/sync-engine";
+import { DEMO_EMAILS, useAuthStore } from "@/store/auth-store";
 
 export function LoginForm() {
   const router = useRouter();
@@ -22,9 +17,10 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
@@ -33,17 +29,27 @@ export function LoginForm() {
       return;
     }
 
-    const result = login(email, password);
-    if (!result.ok) {
-      setFormError(
-        result.reason === "pending"
-          ? "Tu cuenta está en estado Pendiente. Un administrador debe aprobarla y asignarte un rol."
-          : "Correo o contraseña incorrectos.",
-      );
-      return;
-    }
+    setSubmitting(true);
+    try {
+      const result = await login(email, password);
+      if (!result.ok) {
+        setFormError(result.message ?? "Correo o contraseña incorrectos.");
+        return;
+      }
 
-    router.push(result.role === "administrador" ? "/admin" : "/");
+      router.push(result.role === "administrador" ? "/admin" : "/");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleLogout() {
+    await purgeSensitiveLocalData(
+      session
+        ? { usuarioId: session.id, usuarioNombre: session.nombre }
+        : { usuarioId: "visitante", usuarioNombre: "Visitante" },
+    );
+    await logout();
   }
 
   return (
@@ -64,7 +70,7 @@ export function LoginForm() {
               </Link>
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => void handleLogout()}
                 className="flex min-h-[48px] items-center rounded-[10px] border border-line bg-white px-6 text-[17px] font-semibold text-foreground hover:bg-background"
               >
                 Cerrar sesión
@@ -157,9 +163,10 @@ export function LoginForm() {
 
               <button
                 type="submit"
-                className="flex min-h-[48px] items-center justify-center rounded-[10px] bg-teal text-[17px] font-bold text-white hover:bg-teal-dark"
+                disabled={submitting}
+                className="flex min-h-[48px] items-center justify-center rounded-[10px] bg-teal text-[17px] font-bold text-white hover:bg-teal-dark disabled:opacity-60"
               >
-                Ingresar
+                {submitting ? "Ingresando…" : "Ingresar"}
               </button>
 
               <div className="border-t border-line pt-4 text-center text-[15px] text-muted">
@@ -169,24 +176,14 @@ export function LoginForm() {
                 </Link>
               </div>
 
-              {/* Demo access box */}
+              {/* Demo access box (contraseñas publicadas únicamente en README.md) */}
               <div className="rounded-xl border border-dashed border-line bg-background px-4 py-3 text-sm text-muted">
                 <p className="font-semibold text-foreground">Acceso de demostración</p>
-                <p className="mt-2">
-                  Administrador: {DEMO_ADMIN.email} · {DEMO_ADMIN.password}
+                <p className="mt-2">Administrador: {DEMO_EMAILS.admin}</p>
+                <p className="mt-1">Líder / Productor: {DEMO_EMAILS.lider}</p>
+                <p className="mt-2 text-xs">
+                  Consulta las contraseñas de demostración en el archivo README del proyecto.
                 </p>
-                <p className="mt-1">
-                  Líder / Productor: {DEMO_LIDER.email} · {DEMO_LIDER.password}
-                </p>
-                <p className="mt-2">
-                  Pendientes de ejemplo (contraseña {DEMO_PENDING_PASSWORD}; solo ingresan después
-                  de ser aprobados):
-                </p>
-                <ul className="mt-1 list-disc pl-5">
-                  {DEMO_PENDING_USERS.map((user) => (
-                    <li key={user.email}>{user.email}</li>
-                  ))}
-                </ul>
               </div>
             </form>
           </div>

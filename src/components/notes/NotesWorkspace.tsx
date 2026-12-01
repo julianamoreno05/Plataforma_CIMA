@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { findMunicipio } from "@/data/municipios";
@@ -55,6 +56,7 @@ export function NotesWorkspace() {
   const [syncing, setSyncing] = useState(false);
   const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitulo, setEditTitulo] = useState("");
@@ -115,6 +117,7 @@ export function NotesWorkspace() {
     setSyncing(true);
     setProgress(null);
     setNotice(null);
+    setAuthRequired(false);
 
     try {
       const summary = await syncOutbox({
@@ -124,6 +127,10 @@ export function NotesWorkspace() {
       await reload();
 
       if (summary.skipped) {
+        return;
+      }
+      if (summary.authRequired) {
+        setAuthRequired(true);
         return;
       }
       if (summary.total === 0) {
@@ -274,6 +281,23 @@ export function NotesWorkspace() {
                 }}
               />
             </div>
+          </div>
+        ) : null}
+
+        {authRequired ? (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          >
+            <p className="font-medium">
+              Tu sesión venció o no está activa en el servidor. Tus cambios siguen guardados como pendientes en la cola local: vuelve a iniciar sesión para sincronizarlos.
+            </p>
+            <Link
+              href="/login"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-teal px-3.5 text-xs font-bold text-white hover:bg-teal-dark"
+            >
+              Volver a iniciar sesión
+            </Link>
           </div>
         ) : null}
 

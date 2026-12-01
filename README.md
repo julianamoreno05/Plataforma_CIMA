@@ -57,10 +57,19 @@ npm run demo
 ### Gestión de secretos
 
 - **Qué NO se sube al repositorio**: archivos `.env`, `.env.local`, `.env.*.local`, claves API, tokens de acceso, contraseñas reales, certificados (`*.pem`) ni conjuntos de datos comunitarios o restringidos reales. Todos los archivos `.env*` están excluidos en `.gitignore` salvo `.env.example`.
+- **Variable `AUTH_SECRET`**: clave secreta (mínimo 16 caracteres) usada en el servidor para firmar y verificar los JWT de sesión (`HS256`). En desarrollo y pruebas, si no está definida, la app usa un secreto fijo de demostración mostrando una advertencia en consola. En producción (`NODE_ENV=production`), define siempre `AUTH_SECRET` en el entorno del servidor antes de exponer la aplicación.
 - **Dónde van las variables**: para desarrollo local, copia `.env.example` a `.env.local` (ignorado por Git). En entornos de integración continua o despliegue, configúralas en **GitHub Actions Secrets / Variables** o en el gestor de secretos de la plataforma de hosting.
-- **Credenciales de demostración**: las cuentas listadas en la sección siguiente (`admin@cima.local`, `lider@cima.local`, `demo1@cima.local`, `demo2@cima.local`) son exclusivamente usuarios ficticios de demostración sin acceso a sistemas reales.
+- **Credenciales de demostración**: las cuentas listadas en la sección siguiente (`admin@cima.local`, `lider@cima.local`, `demo1@cima.local`, `demo2@cima.local`) son exclusivamente usuarios ficticios de demostración cuyos hashes bcrypt residen en `src/server-data/usuarios-demo.json` (regenerable con `scripts/generate-demo-users.mjs`).
 
-## Usuarios demo por rol
+## Autenticación en servidor y usuarios demo por rol
+
+La sesión se gestiona en el servidor mediante cookie `httpOnly` (`cima_session`, `SameSite=Lax`, `Secure` en producción sobre HTTPS) con un JWT firmado de **8 horas**:
+
+- `POST /api/auth/login`: valida correo y contraseña contra hashes bcrypt, emite la cookie de sesión y limita intentos fallidos a **5 por minuto por IP** en memoria.
+- `GET /api/auth/me`: devuelve `{ rol, organizacion }` de la sesión activa o `401`.
+- `POST /api/auth/logout`: revoca la cookie de sesión en el navegador; el cliente además purga los datos locales sensibles.
+- `GET /api/capas/restringida/[municipio]` y `POST /api/sync/batch`: toman el rol exclusivamente de la cookie verificada en servidor (`401` sin sesión, `403` si el rol no tiene permiso). Las antiguas cabeceras `x-cima-rol` y `x-cima-ambiente` ya no se aceptan.
+- **Modo sin conexión**: la sesión cacheada en el cliente permite seguir consultando capas descargadas, notas, respuestas guardadas y `outbox` sin red. Al reconectar, si el servidor responde `401` (sesión vencida), las operaciones pendientes se conservan intactas en el `outbox` y se muestra un aviso para volver a iniciar sesión.
 
 | Rol | Correo | Contraseña | Alcance de datos |
 | --- | --- | --- | --- |
@@ -68,6 +77,12 @@ npm run demo
 | `lider_productor` | `lider@cima.local` | `cima123` | `abierto` + `comunitario` |
 | `administrador` | `admin@cima.local` | `admin123` | `abierto` + `comunitario` + `restringido` (en ambiente autorizado) y panel `/admin` |
 | Pendientes (requieren aprobación en `/admin`) | `demo1@cima.local`, `demo2@cima.local` | `cima123` | Se asigna `lider_productor`, `organizacion` o `administrador` al aprobar |
+
+### Limitaciones de la autenticación actual
+
+- **Sin *refresh tokens***: el JWT vence a las 8 horas y requiere volver a iniciar sesión.
+- **Sin registro ni gestión de usuarios persistida en servidor**: las cuentas verificadas por `/api/auth/login` provienen del archivo `src/server-data/usuarios-demo.json` (solo usuarios de demostración).
+- **Límite de intentos en memoria**: el control de 5 intentos fallidos por minuto por IP reside en la memoria del proceso Node.js y se reinicia al reiniciar el servidor.
 
 ## Cómo probar el modo offline
 
@@ -110,13 +125,13 @@ docker compose down
 
 - **URL de salud (*healthcheck*)**: `http://localhost:3000/api/health` (responde HTTP `200` con `{ "status": "ok", "version", "commit", "timestamp" }` y `Cache-Control: no-store`).
 - **Verificación de capa restringida dentro del contenedor**:
-  - Sin encabezados: `curl -i http://localhost:3000/api/capas/restringida/samana` → `403`.
-  - Con encabezados de administrador autorizado: `curl -i -H "x-cima-rol: administrador" -H "x-cima-ambiente: autorizado" http://localhost:3000/api/capas/restringida/samana` → `200`.
+  - Sin sesión (o con las antiguas cabeceras `x-cima-rol`/`x-cima-ambiente`): `curl -i http://localhost:3000/api/capas/restringida/samana` → `401`.
+  - Con sesión real de administrador: inicia sesión con `curl -c cookies.txt -X POST -H "Content-Type: application/json" -d '{"email":"admin@cima.local","password":"<contraseña-demo>"}' http://localhost:3000/api/auth/login` y luego `curl -i -b cookies.txt http://localhost:3000/api/capas/restringida/samana` → `200`.
 
 ### Limitaciones del despliegue actual en Docker
 
 - **Estado de sincronización en memoria**: el almacén de `/api/sync/batch` vive en la memoria del proceso Node.js del servidor y **se pierde al reiniciar el contenedor**.
-- **Autenticación simulada**: las cuentas y roles son de demostración en el cliente; en producción deben conectarse a un proveedor de identidad y sesiones reales en servidor.
+- **Autenticación mínima con usuarios demo**: las sesiones se verifican en servidor con JWT (`AUTH_SECRET`), pero las cuentas activas son de demostración (`usuarios-demo.json`), sin *refresh tokens* ni registro persistido en base de datos, y el *rate limit* vive en memoria.
 - **Datos de demostración**: las capas GeoJSON, alertas y registros cartográficos incluidos son de demostración pendientes de cartografía oficial DANE/IGAC.
 
 ## Pruebas
@@ -136,7 +151,7 @@ npm run build && npm run test:e2e
 
 ## Limitaciones
 
-- La autenticación y el almacén de `/api/sync/batch` son simulados en cliente/memoria del servidor (sin base de datos backend persistente).
+- El almacén de `/api/sync/batch` y el *rate limit* de login viven en memoria del servidor (sin base de datos backend persistente), y la autenticación utiliza cuentas de demostración sin *refresh tokens* ni registro en servidor.
 - Los límites municipales y capas GeoJSON de demostración son aproximados y requieren sustitución por capas oficiales DANE/IGAC e IDEAM.
 - La búsqueda del asistente es léxica (BM25 simplificado) sobre un corpus local acotado y no utiliza un modelo generativo externo.
 

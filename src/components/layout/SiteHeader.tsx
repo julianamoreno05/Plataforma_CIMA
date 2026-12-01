@@ -39,7 +39,7 @@ export function SiteHeader() {
         ? { usuarioId: session.id, usuarioNombre: session.nombre }
         : { usuarioId: "visitante", usuarioNombre: "Visitante" },
     );
-    logout();
+    await logout();
     router.push("/login");
   }
 

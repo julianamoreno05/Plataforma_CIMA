@@ -1,4 +1,16 @@
 import { NextResponse } from "next/server";
+import { getSessionFromRequest } from "@/lib/auth-server";
+import { puede, type ClaseDatoBase } from "@/lib/permisos";
+
+export const dynamic = "force-dynamic";
+
+function resolveOpClass(payload: Record<string, unknown>): ClaseDatoBase {
+  const raw = payload.claseDato;
+  if (raw === "abierto" || raw === "comunitario" || raw === "restringido") {
+    return raw;
+  }
+  return "abierto";
+}
 
 export interface SyncBatchOperationInput {
   opId: string;
@@ -78,6 +90,14 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const session = await getSessionFromRequest(request);
+  if (!session) {
+    return NextResponse.json(
+      { error: "Sesión no válida o vencida. Vuelve a iniciar sesión para sincronizar." },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let body: { operations?: SyncBatchOperationInput[] };
   try {
     body = (await request.json()) as { operations?: SyncBatchOperationInput[] };
@@ -105,6 +125,22 @@ export async function POST(request: Request) {
         tipo: op.tipo ?? "nota",
         status: "error",
         message: "Operación incompleta: faltan opId, entityId o payload.",
+      });
+      continue;
+    }
+
+    // Autorización por rol de sesión verificada para cada operación
+    const opClass = resolveOpClass(op.payload);
+    const canSyncOp = puede(session.rol, "editar", opClass, {
+      ambienteAutorizado: session.rol === "administrador",
+    });
+    if (!canSyncOp) {
+      results.push({
+        opId: op.opId,
+        entityId: op.entityId,
+        tipo: op.tipo,
+        status: "error",
+        message: `Tu rol (${session.rol}) no tiene permiso para sincronizar datos de clase ${opClass}.`,
       });
       continue;
     }

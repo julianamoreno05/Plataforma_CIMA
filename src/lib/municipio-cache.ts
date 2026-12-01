@@ -79,14 +79,14 @@ export async function cacheMunicipioGeoJson(
       }
     }
 
-    // Solo si el rol es administrador en ambiente autorizado se descarga la capa restringida
-    // (sin guardarla en la caché persistente del Service Worker).
+    // Solo si el rol es administrador en ambiente autorizado se intenta descargar la capa restringida.
+    // El servidor autoriza únicamente mediante la cookie httpOnly (credentials: "same-origin").
     if (allowRestricted && baseCollection) {
       const restrictedUrl = RESTRICTED_GEOJSON_BY_MUNICIPIO[municipioId];
       if (restrictedUrl && navigator.onLine) {
         const restrictedRes = await fetch(restrictedUrl, {
           cache: "no-store",
-          headers: { "x-cima-rol": "administrador", "x-cima-ambiente": "autorizado" },
+          credentials: "same-origin",
         });
         if (restrictedRes.ok) {
           const restrictedData = (await restrictedRes.json()) as FeatureCollection;

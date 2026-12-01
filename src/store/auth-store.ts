@@ -9,28 +9,16 @@ import {
 } from "@/types/auth";
 
 /**
- * Sesión y directorio de la maqueta.
- * Las credenciales viven en localStorage solo para simular el flujo.
+ * Store de sesión del cliente (cacheado para soporte offline).
+ * La autoridad real de autenticación y autorización vive en el servidor
+ * mediante la cookie JWT httpOnly (/api/auth/login, /api/auth/me, /api/auth/logout).
  */
 
-export const DEMO_ADMIN = {
-  nombre: "Administración CIMA",
-  email: "admin@cima.local",
-  password: "admin123",
+export const DEMO_EMAILS = {
+  admin: "admin@cima.local",
+  lider: "lider@cima.local",
+  pending: ["demo1@cima.local", "demo2@cima.local"],
 } as const;
-
-export const DEMO_LIDER = {
-  nombre: "Líder Productor Demo",
-  email: "lider@cima.local",
-  password: "cima123",
-} as const;
-
-export const DEMO_PENDING_USERS = [
-  { nombre: "Usuario Demo 1", email: "demo1@cima.local" },
-  { nombre: "Usuario Demo 2", email: "demo2@cima.local" },
-] as const;
-
-export const DEMO_PENDING_PASSWORD = "cima123";
 
 export interface RegisterInput {
   nombre: string;
@@ -44,50 +32,50 @@ export type RegisterResult = { ok: true } | { ok: false; reason: "duplicate" };
 
 export type LoginResult =
   | { ok: true; role: Role }
-  | { ok: false; reason: "invalid" | "pending" };
+  | { ok: false; reason: "invalid" | "rate_limited" | "network"; message?: string };
 
 interface AuthState {
   users: PlatformUser[];
   session: SessionUser | null;
   register: (input: RegisterInput) => RegisterResult;
-  login: (email: string, password: string) => LoginResult;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  logout: () => Promise<void>;
   approveUser: (userId: string, role: Role) => boolean;
 }
 
 const seedUsers: PlatformUser[] = [
   {
     id: "usr-admin",
-    nombre: DEMO_ADMIN.nombre,
-    email: DEMO_ADMIN.email,
-    password: DEMO_ADMIN.password,
+    nombre: "Administración CIMA",
+    email: DEMO_EMAILS.admin,
+    password: "",
     status: "activo",
     role: "administrador",
     createdAt: "2026-10-01T12:00:00.000Z",
   },
   {
     id: "usr-lider",
-    nombre: DEMO_LIDER.nombre,
-    email: DEMO_LIDER.email,
-    password: DEMO_LIDER.password,
+    nombre: "Líder Productor Demo",
+    email: DEMO_EMAILS.lider,
+    password: "",
     status: "activo",
     role: "lider_productor",
     createdAt: "2026-10-05T10:00:00.000Z",
   },
   {
     id: "usr-demo-1",
-    nombre: DEMO_PENDING_USERS[0].nombre,
-    email: DEMO_PENDING_USERS[0].email,
-    password: DEMO_PENDING_PASSWORD,
+    nombre: "Usuario Demo 1",
+    email: DEMO_EMAILS.pending[0],
+    password: "",
     status: "pendiente",
     role: null,
     createdAt: "2026-10-20T15:30:00.000Z",
   },
   {
     id: "usr-demo-2",
-    nombre: DEMO_PENDING_USERS[1].nombre,
-    email: DEMO_PENDING_USERS[1].email,
-    password: DEMO_PENDING_PASSWORD,
+    nombre: "Usuario Demo 2",
+    email: DEMO_EMAILS.pending[1],
+    password: "",
     status: "pendiente",
     role: null,
     createdAt: "2026-10-27T09:10:00.000Z",
@@ -120,7 +108,7 @@ export const useAuthStore = create<AuthState>()(
           id: crypto.randomUUID(),
           nombre: input.nombre.trim(),
           email,
-          password: input.password,
+          password: "",
           municipio: input.municipio?.trim() || "Samaná",
           organizacion: input.organizacion?.trim() || "Comunidad local",
           status: "pendiente",
@@ -131,34 +119,79 @@ export const useAuthStore = create<AuthState>()(
         set({ users: [user, ...get().users] });
         return { ok: true };
       },
-      login: (email, password) => {
-        const user = get().users.find(
-          (item) => item.email === normalizeEmail(email) && item.password === password,
-        );
+      login: async (email, password) => {
+        try {
+          const loginRes = await fetch("/api/auth/login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: normalizeEmail(email), password }),
+          });
 
-        if (!user) {
-          return { ok: false, reason: "invalid" };
+          if (!loginRes.ok) {
+            const errBody = (await loginRes.json().catch(() => ({}))) as { error?: string };
+            return {
+              ok: false,
+              reason: loginRes.status === 429 ? "rate_limited" : "invalid",
+              message: errBody.error ?? "Correo o contraseña incorrectos.",
+            };
+          }
+
+          const meRes = await fetch("/api/auth/me", {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+          });
+
+          if (!meRes.ok) {
+            return {
+              ok: false,
+              reason: "invalid",
+              message: "No se pudo verificar la sesión en el servidor.",
+            };
+          }
+
+          const me = (await meRes.json()) as {
+            sub: string;
+            rol: Role;
+            organizacion: string;
+            nombre?: string;
+            email?: string;
+          };
+
+          const normalizedRole = normalizeLegacyRole(me.rol) ?? me.rol;
+
+          set({
+            session: {
+              id: me.sub,
+              nombre: me.nombre || me.email || me.sub,
+              email: me.email || normalizeEmail(email),
+              role: normalizedRole,
+              organizacion: me.organizacion,
+              ambienteAutorizado: normalizedRole === "administrador",
+            },
+          });
+
+          return { ok: true, role: normalizedRole };
+        } catch {
+          return {
+            ok: false,
+            reason: "network",
+            message: "No se pudo conectar con el servidor de autenticación.",
+          };
         }
-
-        if (user.status !== "activo" || user.role === null) {
-          return { ok: false, reason: "pending" };
-        }
-
-        const normalizedRole = normalizeLegacyRole(user.role) ?? user.role;
-
-        set({
-          session: {
-            id: user.id,
-            nombre: user.nombre,
-            email: user.email,
-            role: normalizedRole,
-            ambienteAutorizado: normalizedRole === "administrador",
-          },
-        });
-
-        return { ok: true, role: normalizedRole };
       },
-      logout: () => set({ session: null }),
+      logout: async () => {
+        try {
+          await fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "same-origin",
+          });
+        } catch {
+          // Si no hay red al cerrar sesión, igual limpiamos el estado local
+        }
+        set({ session: null });
+      },
       approveUser: (userId, role) => {
         const current = get().users.find((user) => user.id === userId);
         if (!current || current.status !== "pendiente") {
@@ -184,9 +217,9 @@ export const useAuthStore = create<AuthState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
-        // Migrar roles legacy ("admin", "lider", "investigador") al esquema canónico
         state.users = state.users.map((u) => ({
           ...u,
+          password: "",
           role: normalizeLegacyRole(u.role as string | null),
         }));
         if (state.session) {

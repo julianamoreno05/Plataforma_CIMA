@@ -41,6 +41,7 @@ export interface SyncSummary {
   conflicts: number;
   errors: number;
   skipped?: boolean;
+  authRequired?: boolean;
 }
 
 let syncInFlight = false;
@@ -303,6 +304,7 @@ async function sendBatchWithBackoff(
     try {
       const response = await fetch("/api/sync/batch", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           operations: ops.map((op) => ({
@@ -317,6 +319,11 @@ async function sendBatchWithBackoff(
           })),
         }),
       });
+
+      // 401 = sesión vencida o no iniciada: no reintentar ni marcar como error
+      if (response.status === 401) {
+        return { results: [], httpStatus: 401 };
+      }
 
       // 200 (OK) y 409 (Conflict) contienen JSON válido con resultados por ítem
       if (response.ok || response.status === 409) {
@@ -402,7 +409,20 @@ export async function syncOutbox(options?: {
       });
 
       try {
-        const { results } = await sendBatchWithBackoff(batch);
+        const { results, httpStatus } = await sendBatchWithBackoff(batch);
+
+        if (httpStatus === 401) {
+          // Sesión vencida o ausente: conservar las operaciones como pendientes sin borrar la outbox
+          await Promise.all(
+            batch.map((op) =>
+              db.outbox.update(op.opId, {
+                estado: "pendiente",
+                intentos: op.intentos,
+              }),
+            ),
+          );
+          return { total, synced, conflicts, errors, authRequired: true };
+        }
 
         for (const result of results) {
           processed += 1;
@@ -568,6 +588,7 @@ export async function simularEdicionRemotaParaConflicto(nota: NotaRecord): Promi
   const now = new Date().toISOString();
   const response = await fetch("/api/sync/batch", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       operations: [

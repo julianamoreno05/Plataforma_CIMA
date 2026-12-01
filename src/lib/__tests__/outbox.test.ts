@@ -1,15 +1,37 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { POST } from "@/app/api/sync/batch/route";
+import { AUTH_COOKIE_NAME, signSessionToken } from "@/lib/auth-server";
 
-function makeBatchRequest(operations: unknown[]) {
+let liderCookie = "";
+
+beforeAll(async () => {
+  const token = await signSessionToken({
+    sub: "usr-lider",
+    rol: "lider_productor",
+    organizacion: "Asociación Productores Samaná",
+    nombre: "Líder Productor",
+    email: "lider@cima.local",
+  });
+  liderCookie = `${AUTH_COOKIE_NAME}=${token}`;
+});
+
+function makeBatchRequest(operations: unknown[], withAuth = true) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (withAuth) {
+    headers.cookie = liderCookie;
+  }
   return new Request("http://localhost:3000/api/sync/batch", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ operations }),
   });
 }
 
 describe("outbox y /api/sync/batch (idempotencia y conflictos 409)", () => {
+  it("rechaza con 401 si no hay sesión válida", async () => {
+    const res = await POST(makeBatchRequest([], false));
+    expect(res.status).toBe(401);
+  });
   it("es idempotente por opId: enviar el mismo opId dos veces crea un solo registro", async () => {
     const opId = crypto.randomUUID();
     const entityId = crypto.randomUUID();

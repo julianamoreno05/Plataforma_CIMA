@@ -1,0 +1,38 @@
+[
+  {
+    "id": "usr-admin",
+    "nombre": "Administración CIMA",
+    "email": "admin@cima.local",
+    "rol": "administrador",
+    "organizacion": "Universidad de Caldas · CIMA",
+    "status": "activo",
+    "passwordHash": "$2b$10$BQt/VbVZq2.nkmoliiZkr.30YAULZiAHtpSr91vAp9HpA.DeXwsCe"
+  },
+  {
+    "id": "usr-lider",
+    "nombre": "Líder Productor Demo",
+    "email": "lider@cima.local",
+    "rol": "lider_productor",
+    "organizacion": "ASORURAL",
+    "status": "activo",
+    "passwordHash": "$2b$10$n/FOsvMkGegEOwOsylmU/OiFwhYu9uEUQ9uuIrBIOdCllo6Hd4EYy"
+  },
+  {
+    "id": "usr-demo-1",
+    "nombre": "Usuario Demo 1",
+    "email": "demo1@cima.local",
+    "rol": null,
+    "organizacion": "Comunidad local",
+    "status": "pendiente",
+    "passwordHash": "$2b$10$L16ubV7NsbEXkV7V7sOZgOxM3ZxI.tzdK2eQdO2HRsv2S56q7DXwa"
+  },
+  {
+    "id": "usr-demo-2",
+    "nombre": "Usuario Demo 2",
+    "email": "demo2@cima.local",
+    "rol": null,
+    "organizacion": "Comunidad local",
+    "status": "pendiente",
+    "passwordHash": "$2b$10$jxJR54pw1QKyCkL14x4uv.UzdhWnOCrfZ3G6hPpAYesce8/R1jvu2"
+  }
+]

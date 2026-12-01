@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
   // el tracing estático no lo detecta, así que se incluye explícitamente en standalone.
   outputFileTracingIncludes: {
     "/api/capas/restringida/[municipio]": ["./src/server-data/**/*"],
+    "/api/auth/login": ["./src/server-data/**/*"],
   },
   env: {
     NEXT_PUBLIC_COMMIT_SHA: resolveCommitSha(),

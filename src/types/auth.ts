@@ -27,6 +27,7 @@ export interface SessionUser {
   nombre: string;
   email: string;
   role: Role;
+  organizacion?: string;
   ambienteAutorizado?: boolean;
 }
 

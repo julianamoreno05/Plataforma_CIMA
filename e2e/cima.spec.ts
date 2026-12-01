@@ -1,11 +1,36 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+function getReadmeDemoPassword(email: string): string {
+  const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
+  for (const line of readme.split(/\r?\n/)) {
+    if (line.includes(email)) {
+      const cells = line.split("|").map((c) => c.trim().replace(/`/g, ""));
+      if (cells.length >= 4 && cells[3]) {
+        return cells[3];
+      }
+    }
+  }
+  throw new Error(`No se encontró contraseña demo en README.md para ${email}`);
+}
+
+async function loginAs(page: Page, email: string, expectedUrlPattern = "**/") {
+  const password = getReadmeDemoPassword(email);
+  await page.goto("/login");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await page.waitForURL(expectedUrlPattern);
+}
 
 test.describe("Flujo E2E Plataforma CIMA", () => {
   test("elegir municipio -> preguntar -> ver mapa -> guardar offline -> reconectar -> sincronizar sin duplicados", async ({
     page,
     context,
   }) => {
+    await loginAs(page, "lider@cima.local", "**/");
     await page.goto("/");
 
     // 1. Elegir municipio (La Dorada)
@@ -15,7 +40,9 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     // 2. Ir al mapa
     await page.getByRole("link", { name: /Abrir el mapa/i }).click();
     await page.waitForURL("**/mapa");
-    await expect(page.getByText("Datos de demostración: cobertura mínima").locator("visible=true").first()).toBeVisible();
+    await expect(
+      page.getByText("Datos de demostración: cobertura mínima").locator("visible=true").first(),
+    ).toBeVisible();
 
     // 3. Abrir asistente y preguntar
     await page.getByRole("button", { name: "Asistente" }).click();
@@ -38,12 +65,18 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     if (await syncBtn.isEnabled()) {
       await syncBtn.click();
     }
-    await expect(page.getByRole("button", { name: /Sincronizar outbox \(0\)/i })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: /Sincronizar outbox \(0\)/i })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByText("Respuestas guardadas (1)")).toBeVisible();
-    await expect(page.getByText("Vigente").locator("visible=true").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Vigente").locator("visible=true").first()).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test("conflicto 409 y resolución explícita sin sobrescribir en silencio", async ({ page }) => {
+    await loginAs(page, "lider@cima.local", "**/");
+
     await page.goto("/mapa");
     await page.getByRole("button", { name: "+ Anotar" }).click();
     await page.locator("#nota-titulo").fill("Nota prueba conflicto");
@@ -58,18 +91,16 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
 
     await expect(page.getByText(/Conflicto de versión \(409\)/i)).toBeVisible({ timeout: 10_000 });
     await page.getByRole("button", { name: "Conservar ambas" }).click();
-    await expect(page.getByRole("heading", { name: /\(copia local\)/i })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: /\(copia local\)/i })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test("capa restringida oculta para lider_productor y visible para administrador", async ({
     page,
   }) => {
     // Iniciar sesión como líder productor
-    await page.goto("/login");
-    await page.locator("#email").fill("lider@cima.local");
-    await page.locator("#password").fill("cima123");
-    await page.getByRole("button", { name: "Ingresar" }).click();
-    await page.waitForURL("**/");
+    await loginAs(page, "lider@cima.local", "**/");
 
     await page.goto("/mapa");
     await expect(page.getByText("Patrimonio Biocultural")).toHaveCount(0);
@@ -77,17 +108,16 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     // Cerrar sesión e ingresar como administrador
     await page.getByRole("button", { name: "Salir" }).click();
     await page.waitForURL("**/login");
-    await page.locator("#email").fill("admin@cima.local");
-    await page.locator("#password").fill("admin123");
-    await page.getByRole("button", { name: "Ingresar" }).click();
-    await page.waitForURL("**/admin");
+    await loginAs(page, "admin@cima.local", "**/admin");
 
     await page.goto("/mapa");
     const abrirCapas = page.getByRole("button", { name: /^Capas \(/ });
     if (await abrirCapas.isVisible()) {
       await abrirCapas.click();
     }
-    await expect(page.getByText("Patrimonio Biocultural").locator("visible=true").first()).toBeVisible();
+    await expect(
+      page.getByText("Patrimonio Biocultural").locator("visible=true").first(),
+    ).toBeVisible();
   });
 
   test("auditoría de accesibilidad Axe (sin violaciones críticas) en pantallas principales", async ({
@@ -127,13 +157,71 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
   });
 });
 
-test("capa restringida no es descargable sin autorización", async ({ request }) => {
+test("capa restringida devuelve 401 sin sesión ni con cabeceras falsificadas, 403 con líder y 200 con administrador", async ({
+  request,
+}) => {
   expect((await request.get("/capas/restringido-samana.geojson")).status()).toBe(404);
-  expect((await request.get("/api/capas/restringida/samana")).status()).toBe(403);
-  const ok = await request.get("/api/capas/restringida/samana", {
+  expect((await request.get("/api/capas/restringida/samana")).status()).toBe(401);
+
+  // El viejo ataque con cabeceras x-cima-* debe devolver 401, no 200
+  const spoofed = await request.get("/api/capas/restringida/samana", {
     headers: { "x-cima-rol": "administrador", "x-cima-ambiente": "autorizado" },
   });
-  expect(ok.status()).toBe(200);
+  expect(spoofed.status()).toBe(401);
+
+  // Sesión real como líder productor -> 403
+  const liderLogin = await request.post("/api/auth/login", {
+    data: {
+      email: "lider@cima.local",
+      password: getReadmeDemoPassword("lider@cima.local"),
+    },
+  });
+  expect(liderLogin.status()).toBe(200);
+  expect((await request.get("/api/capas/restringida/samana")).status()).toBe(403);
+
+  // Sesión real como administrador -> 200
+  const adminLogin = await request.post("/api/auth/login", {
+    data: {
+      email: "admin@cima.local",
+      password: getReadmeDemoPassword("admin@cima.local"),
+    },
+  });
+  expect(adminLogin.status()).toBe(200);
+  expect((await request.get("/api/capas/restringida/samana")).status()).toBe(200);
+});
+
+test("sincronización con sesión vencida (401) conserva la outbox pendiente y muestra aviso para volver a iniciar sesión", async ({
+  page,
+  context,
+}) => {
+  await loginAs(page, "lider@cima.local", "**/");
+
+  // Guardar nota estando offline
+  await page.goto("/mapa");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "+ Anotar" }).click();
+  await page.locator("#nota-titulo").fill("Nota con sesión vencida");
+  await page.locator("#nota-contenido").fill("Debe conservarse pendiente si el servidor responde 401.");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Guardar sin conexión/i }).click();
+  await expect(page.locator("#nota-titulo")).toBeHidden();
+
+  // Simular sesión vencida en el servidor eliminando solo la cookie httpOnly antes de reconectar
+  await context.clearCookies();
+  await context.setOffline(false);
+
+  await page.goto("/notas");
+  await expect(page.getByText("Nota con sesión vencida")).toBeVisible({ timeout: 10_000 });
+  const syncBtn = page.getByRole("button", { name: /Sincronizar outbox \(1\)/i });
+  await expect(syncBtn).toBeVisible();
+  await syncBtn.click();
+
+  await expect(page.getByText(/Tu sesión venció o no está activa en el servidor/i)).toBeVisible({
+    timeout: 10_000,
+  });
+  // La operación sigue pendiente en la outbox (no se borró ni se marcó como error)
+  await expect(page.getByRole("button", { name: /Sincronizar outbox \(1\)/i })).toBeVisible();
+  await expect(page.getByText("Pendiente").locator("visible=true").first()).toBeVisible();
 });
 
 test("endpoint de salud /api/health responde 200", async ({ request }) => {
@@ -153,11 +241,7 @@ test("CU5 observabilidad: visitante no accede a /admin; administrador ve consult
   await expect(page.getByTestId("metric-total")).toHaveCount(0);
 
   // 2. Ingresar como administrador
-  await page.goto("/login");
-  await page.locator("#email").fill("admin@cima.local");
-  await page.locator("#password").fill("admin123");
-  await page.getByRole("button", { name: "Ingresar" }).click();
-  await page.waitForURL("**/admin");
+  await loginAs(page, "admin@cima.local", "**/admin");
 
   // 3. Realizar una consulta válida y una sin evidencia en /mapa
   await page.goto("/mapa");
