@@ -104,7 +104,7 @@ export function NotesWorkspace() {
   }, [reload]);
 
   const pendingOpsCount = outbox.filter(
-    (op) => op.estado === "pendiente" || op.estado === "error",
+    (op) => op.estado === "pendiente" || op.estado === "error" || op.estado === "enviando",
   ).length;
   const conflictsCount =
     notas.filter((n) => Boolean(n.conflicto)).length +

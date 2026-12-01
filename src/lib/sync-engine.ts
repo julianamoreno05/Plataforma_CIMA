@@ -364,7 +364,9 @@ export async function syncOutbox(options?: {
   try {
     const pendingOps = await db.outbox
       .where("estado")
-      .anyOf(["pendiente", "error"])
+      // "enviando" al iniciar = un intento anterior se interrumpió (pestaña cerrada o navegación
+      // a mitad de la sincronización). Es seguro reintentar: el servidor deduplica por opId.
+      .anyOf(["pendiente", "error", "enviando"])
       .sortBy("createdAt");
 
     const eligible = pendingOps.filter((op) => op.intentos < MAX_RETRIES + 2);
@@ -410,25 +412,29 @@ export async function syncOutbox(options?: {
           if (result.status === "sincronizado") {
             const newVersion = result.version ?? matchingOp.baseVersion + 1;
             synced += 1;
-            await db.outbox.update(matchingOp.opId, {
-              estado: "sincronizado",
-              serverVersion: newVersion,
-              lastError: undefined,
-            });
+            // Atómico: la operación y su registro cambian juntos. Si la página se descarga
+            // a mitad de la sincronización no puede quedar la cola vacía con el registro "pendiente".
+            await db.transaction("rw", db.outbox, db.notas, db.respuestas, async () => {
+              await db.outbox.update(matchingOp.opId, {
+                estado: "sincronizado",
+                serverVersion: newVersion,
+                lastError: undefined,
+              });
 
-            if (matchingOp.tipo === "nota") {
-              await db.notas.update(matchingOp.entityId, {
-                version: newVersion,
-                estado: "vigente",
-                conflicto: null,
-              });
-            } else {
-              await db.respuestas.update(matchingOp.entityId, {
-                version: newVersion,
-                estado: "vigente",
-                conflicto: null,
-              });
-            }
+              if (matchingOp.tipo === "nota") {
+                await db.notas.update(matchingOp.entityId, {
+                  version: newVersion,
+                  estado: "vigente",
+                  conflicto: null,
+                });
+              } else {
+                await db.respuestas.update(matchingOp.entityId, {
+                  version: newVersion,
+                  estado: "vigente",
+                  conflicto: null,
+                });
+              }
+            });
 
             await logAudit({
               entidadId: matchingOp.entityId,

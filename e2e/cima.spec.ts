@@ -33,13 +33,14 @@ test.describe("Flujo E2E Plataforma CIMA", () => {
     await context.setOffline(false);
     await page.goto("/notas");
     const syncBtn = page.getByRole("button", { name: /Sincronizar outbox/i });
-    await expect(syncBtn).toBeVisible({ timeout: 10_000 });
+    // Esperar a que el registro cargue desde IndexedDB: antes de eso el botón aparece deshabilitado en (0).
+    await expect(page.getByText("Respuestas guardadas (1)")).toBeVisible({ timeout: 15_000 });
     if (await syncBtn.isEnabled()) {
       await syncBtn.click();
     }
     await expect(page.getByRole("button", { name: /Sincronizar outbox \(0\)/i })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Respuestas guardadas (1)")).toBeVisible();
-    await expect(page.getByText("Vigente").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Vigente").locator("visible=true").first()).toBeVisible({ timeout: 10_000 });
   });
 
   test("conflicto 409 y resolución explícita sin sobrescribir en silencio", async ({ page }) => {
