@@ -135,3 +135,116 @@ test("capa restringida no es descargable sin autorización", async ({ request })
   });
   expect(ok.status()).toBe(200);
 });
+
+test("CU5 observabilidad: visitante no accede a /admin; administrador ve consulta válida y sin evidencia", async ({
+  page,
+}) => {
+  // 1. Visitante no puede ver el panel de observabilidad
+  await page.goto("/admin");
+  await expect(page.getByText(/Inicia sesión con una cuenta de administrador/i)).toBeVisible();
+  await expect(page.getByTestId("metric-total")).toHaveCount(0);
+
+  // 2. Ingresar como administrador
+  await page.goto("/login");
+  await page.locator("#email").fill("admin@cima.local");
+  await page.locator("#password").fill("admin123");
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await page.waitForURL("**/admin");
+
+  // 3. Realizar una consulta válida y una sin evidencia en /mapa
+  await page.goto("/mapa");
+  await page.getByRole("button", { name: "Asistente" }).click();
+  await page.locator("#chat-c1-draft").fill("¿Qué dice la propuesta sobre el PNN Selva de Florencia?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText(/Selva de Florencia/i).first()).toBeVisible({ timeout: 10_000 });
+
+  await page.locator("#chat-c1-draft").fill("¿Cuál es el precio del bitcoin en Tokio hoy?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText("Abstención").first()).toBeVisible({ timeout: 10_000 });
+
+  // 4. Verificar métricas y tablas en /admin
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Versión de fuentes" })).toBeVisible();
+  await expect(page.getByTestId("metric-total")).toHaveText("2", { timeout: 10_000 });
+  await expect(page.getByTestId("metric-abstencion")).toHaveText("50%");
+  await expect(page.getByTestId("metric-p50")).toBeVisible();
+  await expect(page.getByTestId("metric-p95")).toBeVisible();
+  await expect(page.getByText(/precio del bitcoin en Tokio/i).first()).toBeVisible();
+});
+
+test("migración Dexie v2 a v3 preserva notas y outbox existentes sin pérdida", async ({ page }) => {
+  await page.goto("/");
+
+  // Crear base de datos cima-notes en versión 2 con una nota y un outbox
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const del = indexedDB.deleteDatabase("cima-notes");
+      del.onsuccess = () => resolve();
+      del.onerror = () => reject(del.error);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      // Dexie multiplica las versiones de esquema por 10 (v2 en Dexie = versión nativa 20 en IndexedDB)
+      const req = indexedDB.open("cima-notes", 20);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore("notes", { keyPath: "id", autoIncrement: true });
+        const notas = db.createObjectStore("notas", { keyPath: "id" });
+        notas.createIndex("updatedAt", "updatedAt");
+        const resp = db.createObjectStore("respuestas", { keyPath: "id" });
+        resp.createIndex("createdAt", "createdAt");
+        const outbox = db.createObjectStore("outbox", { keyPath: "opId" });
+        outbox.createIndex("createdAt", "createdAt");
+        outbox.createIndex("estado", "estado");
+        const aud = db.createObjectStore("auditoria", { keyPath: "id", autoIncrement: true });
+        aud.createIndex("createdAt", "createdAt");
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["notas", "outbox"], "readwrite");
+        const now = "2026-11-28T12:00:00.000Z";
+        const nota = {
+          id: "nota-v2-mig",
+          municipio: "samana",
+          titulo: "Nota previa v2 preservada",
+          contenido: "Contenido existente antes de subir a v3.",
+          categoria: "ambiental",
+          visibilidad: "publica",
+          claseDato: "abierto",
+          consentimiento: true,
+          autor: "Tester v2",
+          usuarioId: "usr-v2",
+          version: 0,
+          estado: "pendiente",
+          historial: [],
+          createdAt: now,
+          updatedAt: now,
+        };
+        tx.objectStore("notas").put(nota);
+        tx.objectStore("outbox").put({
+          opId: "op-v2-mig",
+          tipo: "nota",
+          entityId: "nota-v2-mig",
+          baseVersion: 0,
+          payload: nota,
+          deviceId: "dev-v2",
+          usuarioId: "usr-v2",
+          createdAt: now,
+          intentos: 0,
+          estado: "pendiente",
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+
+  // Abrir /notas dispara Dexie v3; la nota y el outbox de v2 deben seguir intactos
+  await page.goto("/notas");
+  await expect(page.getByText("Nota previa v2 preservada")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: /Sincronizar outbox \(1\)/i })).toBeVisible();
+});

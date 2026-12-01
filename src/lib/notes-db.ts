@@ -1,4 +1,6 @@
 import Dexie, { type Table } from "dexie";
+import type { RolUsuario } from "@/types/auth";
+import type { ConfianzaNivel, MotivoAbstencion } from "@/types/chat";
 import type { MunicipioId, SensibilidadNivel } from "@/types/map";
 
 export type NoteCategory = "ambiental" | "productiva" | "biocultural" | "alerta" | "respuesta";
@@ -115,6 +117,19 @@ export interface LocalSyncAuditRecord {
   createdAt: string;
 }
 
+export interface ConsultaObservabilidadRecord {
+  id?: number;
+  fecha: string;
+  municipioId: MunicipioId;
+  rol: RolUsuario;
+  pregunta: string;
+  abstencion: boolean;
+  motivoAbstencion: MotivoAbstencion | null;
+  numEvidencias: number;
+  confianza: ConfianzaNivel;
+  tiempoMs: number;
+}
+
 export function deriveClaseDato(categoria: NoteCategory, visibilidad: NoteVisibility): ClaseDato {
   if (categoria === "biocultural") {
     return "restringido";
@@ -131,6 +146,7 @@ class NotesDatabase extends Dexie {
   respuestas!: Table<RespuestaGuardadaRecord, string>;
   outbox!: Table<OutboxOp, string>;
   auditoria!: Table<LocalSyncAuditRecord, number>;
+  consultas!: Table<ConsultaObservabilidadRecord, number>;
 
   constructor() {
     super("cima-notes");
@@ -220,6 +236,16 @@ class NotesDatabase extends Dexie {
           });
         }
       });
+
+    // v3: agrega la tabla de observabilidad de consultas sin tocar notas/respuestas/outbox/auditoria
+    this.version(3).stores({
+      notes: "++id, clientId, municipio, categoria, syncStatus, createdAt",
+      notas: "id, municipio, categoria, claseDato, estado, version, updatedAt",
+      respuestas: "id, municipio, claseDato, estado, version, createdAt",
+      outbox: "opId, tipo, entityId, estado, createdAt",
+      auditoria: "++id, entidadId, tipoEntidad, usuarioId, version, createdAt",
+      consultas: "++id, fecha, municipioId, rol, abstencion, confianza",
+    });
   }
 }
 
