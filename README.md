@@ -93,6 +93,32 @@ Todo dato cartográfico sintético o de cobertura mínima se marca visiblemente 
 - Contexto territorial: **La Dorada** (temperaturas > 35 °C y 54 % de suelos sobreutilizados, IGAC 2017), **Norcasia** (minería ilegal), **Victoria** (expansión de aguacate Hass) y **Samaná** (cercanía al PNN Selva de Florencia).
 - Límites municipales y capas de ejemplo en `src/data/capas/*.geojson`: polígonos aproximados marcados con `demo: true` pendientes de reemplazo por cartografía oficial DANE/IGAC.
 
+## Despliegue con Docker
+
+La aplicación incluye un `Dockerfile` multi-etapa (Next.js `output: "standalone"`, usuario no root y `HEALTHCHECK` sin `curl`) y un `docker-compose.yml` listo para levantar en el puerto `3000`.
+
+```bash
+# Construir y levantar el servicio
+docker compose up --build
+
+# Opcional: pasar el hash de commit al build
+NEXT_PUBLIC_COMMIT_SHA=$(git rev-parse --short HEAD) docker compose up --build
+
+# Detener el contenedor
+docker compose down
+```
+
+- **URL de salud (*healthcheck*)**: `http://localhost:3000/api/health` (responde HTTP `200` con `{ "status": "ok", "version", "commit", "timestamp" }` y `Cache-Control: no-store`).
+- **Verificación de capa restringida dentro del contenedor**:
+  - Sin encabezados: `curl -i http://localhost:3000/api/capas/restringida/samana` → `403`.
+  - Con encabezados de administrador autorizado: `curl -i -H "x-cima-rol: administrador" -H "x-cima-ambiente: autorizado" http://localhost:3000/api/capas/restringida/samana` → `200`.
+
+### Limitaciones del despliegue actual en Docker
+
+- **Estado de sincronización en memoria**: el almacén de `/api/sync/batch` vive en la memoria del proceso Node.js del servidor y **se pierde al reiniciar el contenedor**.
+- **Autenticación simulada**: las cuentas y roles son de demostración en el cliente; en producción deben conectarse a un proveedor de identidad y sesiones reales en servidor.
+- **Datos de demostración**: las capas GeoJSON, alertas y registros cartográficos incluidos son de demostración pendientes de cartografía oficial DANE/IGAC.
+
 ## Pruebas
 
 ```bash

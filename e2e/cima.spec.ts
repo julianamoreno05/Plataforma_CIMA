@@ -136,6 +136,14 @@ test("capa restringida no es descargable sin autorización", async ({ request })
   expect(ok.status()).toBe(200);
 });
 
+test("endpoint de salud /api/health responde 200", async ({ request }) => {
+  const res = await request.get("/api/health");
+  expect(res.status()).toBe(200);
+  const body = await res.json();
+  expect(body.status).toBe("ok");
+  expect(body.version).toBeTruthy();
+});
+
 test("CU5 observabilidad: visitante no accede a /admin; administrador ve consulta válida y sin evidencia", async ({
   page,
 }) => {
