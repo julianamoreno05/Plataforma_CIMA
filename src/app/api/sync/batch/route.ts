@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionFromRequest } from "@/lib/auth-server";
+import { AuthConfigError, getSessionFromRequest, type VerifiedSession } from "@/lib/auth-server";
 import { puede, type ClaseDatoBase } from "@/lib/permisos";
 
 export const dynamic = "force-dynamic";
@@ -90,7 +90,19 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await getSessionFromRequest(request);
+  let session: VerifiedSession | null;
+  try {
+    session = await getSessionFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthConfigError) {
+      console.error("[CIMA AUTH]", error.message);
+      return NextResponse.json(
+        { error: "Configuración del servidor incompleta" },
+        { status: 500, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    throw error;
+  }
   if (!session) {
     return NextResponse.json(
       { error: "Sesión no válida o vencida. Vuelve a iniciar sesión para sincronizar." },

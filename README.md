@@ -57,7 +57,7 @@ npm run demo
 ### Gestión de secretos
 
 - **Qué NO se sube al repositorio**: archivos `.env`, `.env.local`, `.env.*.local`, claves API, tokens de acceso, contraseñas reales, certificados (`*.pem`) ni conjuntos de datos comunitarios o restringidos reales. Todos los archivos `.env*` están excluidos en `.gitignore` salvo `.env.example`.
-- **Variable `AUTH_SECRET`**: clave secreta (mínimo 16 caracteres) usada en el servidor para firmar y verificar los JWT de sesión (`HS256`). En desarrollo y pruebas, si no está definida, la app usa un secreto fijo de demostración mostrando una advertencia en consola. En producción (`NODE_ENV=production`), define siempre `AUTH_SECRET` en el entorno del servidor antes de exponer la aplicación.
+- **Variable `AUTH_SECRET`**: clave secreta (**OBLIGATORIA en producción**, mínimo **32 caracteres**) usada en el servidor para firmar y verificar los JWT de sesión (`HS256`). En producción (`NODE_ENV=production`) **no existe secreto de respaldo**: si falta o tiene menos de 32 caracteres, las rutas protegidas y de autenticación responden HTTP `500` y `docker compose` falla al arrancar. En desarrollo y pruebas unitarias (`NODE_ENV !== "production"`) se usa un valor de demostración con advertencia en consola. Nunca subas el secreto real al repositorio.
 - **Dónde van las variables**: para desarrollo local, copia `.env.example` a `.env.local` (ignorado por Git). En entornos de integración continua o despliegue, configúralas en **GitHub Actions Secrets / Variables** o en el gestor de secretos de la plataforma de hosting.
 - **Credenciales de demostración**: las cuentas listadas en la sección siguiente (`admin@cima.local`, `lider@cima.local`, `demo1@cima.local`, `demo2@cima.local`) son exclusivamente usuarios ficticios de demostración cuyos hashes bcrypt residen en `src/server-data/usuarios-demo.json` (regenerable con `scripts/generate-demo-users.mjs`).
 
@@ -88,9 +88,17 @@ La sesión se gestiona en el servidor mediante cookie `httpOnly` (`cima_session`
 
 El Service Worker (`public/sw.js`) se registra únicamente en **producción**.
 
-1. Compila e inicia el servidor de producción:
-   ```bash
+1. Compila e inicia el servidor de producción (recuerda que la demo local en modo producción también exige `AUTH_SECRET` de al menos 32 caracteres; `npm run build` no la necesita):
+   ```powershell
+   # PowerShell (Windows)
    npm run build
+   $env:AUTH_SECRET = "mi-secreto-local-produccion-de-al-menos-32-caracteres"
+   npm start
+   ```
+   ```bash
+   # Bash (Linux / macOS)
+   npm run build
+   export AUTH_SECRET="mi-secreto-local-produccion-de-al-menos-32-caracteres"
    npm start
    ```
 2. Abre [http://localhost:3000/mapa](http://localhost:3000/mapa) en Chrome o Edge.
@@ -112,8 +120,17 @@ Todo dato cartográfico sintético o de cobertura mínima se marca visiblemente 
 
 La aplicación incluye un `Dockerfile` multi-etapa (Next.js `output: "standalone"`, usuario no root y `HEALTHCHECK` sin `curl`) y un `docker-compose.yml` listo para levantar en el puerto `3000`.
 
+`docker compose` **fallará explícitamente** si `AUTH_SECRET` no está definida en tu entorno (nunca escribas el secreto en `docker-compose.yml` ni lo subas al repositorio):
+
+```powershell
+# PowerShell (Windows)
+$env:AUTH_SECRET = "mi-secreto-produccion-de-al-menos-32-caracteres"
+docker compose up --build
+```
+
 ```bash
-# Construir y levantar el servicio
+# Bash (Linux / macOS)
+export AUTH_SECRET="mi-secreto-produccion-de-al-menos-32-caracteres"
 docker compose up --build
 
 # Opcional: pasar el hash de commit al build

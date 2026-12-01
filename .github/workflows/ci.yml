@@ -42,6 +42,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Ejecutar pruebas E2E y accesibilidad (Playwright + Axe)
+        env:
+          AUTH_SECRET: secreto-solo-para-pruebas-e2e-0123456789
         run: npx playwright test
 
       - name: Subir reporte de Playwright en caso de fallo

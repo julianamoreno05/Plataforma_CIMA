@@ -6,6 +6,8 @@ services:
         NEXT_PUBLIC_COMMIT_SHA: ${NEXT_PUBLIC_COMMIT_SHA:-dev}
     ports:
       - "3000:3000"
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?Defina AUTH_SECRET (minimo 32 caracteres) antes de levantar el contenedor}
     restart: unless-stopped
     healthcheck:
       test:

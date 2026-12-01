@@ -1,8 +1,10 @@
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import {
+  AuthConfigError,
   buildSessionCookieHeader,
   clearFailedLogins,
+  getAuthSecretKey,
   getClientIp,
   isRateLimited,
   loadDemoUsers,
@@ -13,8 +15,22 @@ import {
 export const dynamic = "force-dynamic";
 
 const GENERIC_ERROR = "Correo o contraseña incorrectos.";
+const SERVER_CONFIG_ERROR = "Configuración del servidor incompleta";
 
 export async function POST(request: Request) {
+  try {
+    getAuthSecretKey();
+  } catch (error) {
+    if (error instanceof AuthConfigError) {
+      console.error("[CIMA AUTH]", error.message);
+      return NextResponse.json(
+        { error: SERVER_CONFIG_ERROR },
+        { status: 500, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    throw error;
+  }
+
   const ip = getClientIp(request);
   if (isRateLimited(ip)) {
     return NextResponse.json(

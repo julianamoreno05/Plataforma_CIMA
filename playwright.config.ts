@@ -24,5 +24,10 @@ export default defineConfig({
     url: "http://127.0.0.1:3000",
     reuseExistingServer: true,
     timeout: 120_000,
+    env: {
+      ...process.env,
+      AUTH_SECRET:
+        process.env.AUTH_SECRET || "secreto-solo-para-pruebas-e2e-0123456789",
+    },
   },
 });

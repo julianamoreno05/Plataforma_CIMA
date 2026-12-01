@@ -8,6 +8,17 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 horas
 
 const VALID_ROLES = new Set<Role>(["lider_productor", "organizacion", "administrador"]);
 const DEMO_FALLBACK_SECRET = "cima-demo-secret-solo-desarrollo-cambiar-en-produccion-2026";
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
+
+export const AUTH_CONFIG_ERROR_MESSAGE =
+  "AUTH_SECRET es obligatorio en producción (mínimo 32 caracteres)";
+
+export class AuthConfigError extends Error {
+  constructor(message = AUTH_CONFIG_ERROR_MESSAGE) {
+    super(message);
+    this.name = "AuthConfigError";
+  }
+}
 
 let secretWarned = false;
 
@@ -39,21 +50,23 @@ export interface DemoUserRecord {
 
 export function getAuthSecretKey(): Uint8Array {
   const configured = process.env.AUTH_SECRET?.trim();
+
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < MIN_PRODUCTION_SECRET_LENGTH) {
+      throw new AuthConfigError();
+    }
+    return new TextEncoder().encode(configured);
+  }
+
   if (configured && configured.length >= 16) {
     return new TextEncoder().encode(configured);
   }
 
   if (!secretWarned) {
     secretWarned = true;
-    if (process.env.NODE_ENV === "production") {
-      console.warn(
-        "[CIMA AUTH] ADVERTENCIA: AUTH_SECRET no está definido (o es muy corto) en producción. Configura AUTH_SECRET en el entorno antes de exponer este servicio.",
-      );
-    } else {
-      console.warn(
-        "[CIMA AUTH] AUTH_SECRET no definido; usando secreto fijo de demostración para desarrollo/pruebas.",
-      );
-    }
+    console.warn(
+      "[CIMA AUTH] AUTH_SECRET no definido; usando secreto fijo de demostración para desarrollo/pruebas.",
+    );
   }
 
   return new TextEncoder().encode(DEMO_FALLBACK_SECRET);
@@ -81,12 +94,15 @@ export async function signSessionToken(
 }
 
 export async function verifySessionToken(token: string): Promise<VerifiedSession | null> {
+  // Validar configuración del secreto antes de verificar para no ocultar AuthConfigError
+  const secretKey = getAuthSecretKey();
+
   if (!token || typeof token !== "string") {
     return null;
   }
 
   try {
-    const { payload } = await jwtVerify(token, getAuthSecretKey(), {
+    const { payload } = await jwtVerify(token, secretKey, {
       algorithms: ["HS256"],
     });
 
@@ -130,6 +146,9 @@ export function extractCookie(cookieHeader: string | null, name: string): string
 }
 
 export async function getSessionFromRequest(request: Request): Promise<VerifiedSession | null> {
+  // Verificar disponibilidad del secreto aunque la solicitud no traiga cookie
+  getAuthSecretKey();
+
   const token = extractCookie(request.headers.get("cookie"), AUTH_COOKIE_NAME);
   if (!token) {
     return null;
