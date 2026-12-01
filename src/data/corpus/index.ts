@@ -7,6 +7,8 @@ import {
 
 export type { CorpusFragment, CorpusNivel };
 
+export const CORPUS_VERSION = "corpus-2026-11-30";
+
 export const CORPUS: readonly CorpusFragment[] = [
   ...PROPUESTA_CIMA_FRAGMENTS,
   ...buildLayerCorpusFragments(),
