@@ -8,7 +8,7 @@ Las comunidades y organizaciones del Magdalena Caldense enfrentan brechas de con
 
 ## Alcance
 
-- **Visor cartográfico offline (MapLibre GL JS)**: estilo 100 % local sin *tiles*, *glyphs* ni *sprites* remotos, capas GeoJSON por municipio, marcadores y *popups* HTML, y comparación de cobertura entre dos fechas (`2024-08` vs `2026-03`) con aviso explícito de **"Asociación, no causalidad"**.
+- **Visor cartográfico offline (MapLibre GL JS)**: mapa base raster de **OpenStreetMap** (`© OpenStreetMap contributors`) debajo de las capas GeoJSON locales, cacheo *runtime* de teselas visitadas en `public/sw.js` (`cima-osm-tiles-v1`, tope de 500 teselas) y botón **"Precargar esta zona"** limitado a zoom `9–12` (respetando la política de uso de OSM), marcadores de notas guardadas con *popup* (respetando roles y consentimiento), modo **"Agregar nota"** para fijar un punto real `(lng/lat)` en el mapa, y comparación de cobertura entre dos fechas (`2024-08` vs `2026-03`) con aviso explícito de **"Asociación, no causalidad"**.
 - **Selector de municipio persistente**: Samaná (cobertura completa de demostración), Norcasia, Victoria y La Dorada (cobertura mínima de demostración), con caché selectiva por municipio en `cima-data-v1`.
 - **Asistente territorial con evidencia (RAG + Anexo B)**: corpus cerrado con citas trazables y validación en código, recuperación BM25 simplificada con sinónimos, abstención ante falta de soporte o inyección de *prompt*, y cálculo documentado de nivel de confianza (`Baja` / `Media` / `Alta`).
 - **Traductor y glosario territorial (C3)**: glosario de 32 términos, plantillas deterministas (índice, probabilidad, alerta y mapa de cambio) que preservan unidad, escala, periodo, incertidumbre, limitaciones y aviso `"No usar para…"`, e interruptor individual **Cotidiano / Técnico** en cada respuesta.
@@ -20,7 +20,7 @@ Las comunidades y organizaciones del Magdalena Caldense enfrentan brechas de con
 - **Framework**: Next.js 15 (App Router) + TypeScript estricto + Tailwind CSS 4.
 - **Cartografía**: MapLibre GL JS con *worker* local (`public/maplibre-gl-worker.js`) y estilo local en JS.
 - **Estado y almacenamiento local**: Zustand (`cima-auth`, `cima-territorio`) + Dexie / IndexedDB (`cima-notes` v2, `cima-historial`, `cima-audit`).
-- **PWA**: `src/app/manifest.ts` (`/manifest.webmanifest`), iconos PNG (`192`, `512` y `maskable`) generados con `scripts/generate-pwa-icons.mjs`, y Service Worker manual (`public/sw.js`, cachés `cima-v2` y `cima-data-v1`).
+- **PWA**: `src/app/manifest.ts` (`/manifest.webmanifest`), iconos PNG (`192`, `512` y `maskable`) generados con `scripts/generate-pwa-icons.mjs`, y Service Worker manual (`public/sw.js`, cachés `cima-v4`, `cima-data-v1` y `cima-osm-tiles-v1` con tope de 500 teselas OSM visitadas).
 - **Pruebas**: Vitest (pruebas unitarias) + Playwright y `@axe-core/playwright` (pruebas E2E y accesibilidad WCAG 2.2 AA).
 
 ## Instalación

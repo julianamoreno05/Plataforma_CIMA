@@ -1,6 +1,8 @@
 // subir el número en cada despliegue
-const CACHE_NAME = "cima-v3";
+const CACHE_NAME = "cima-v4";
 const DATA_CACHE_NAME = "cima-data-v1";
+const OSM_TILE_CACHE_NAME = "cima-osm-tiles-v1";
+const MAX_OSM_TILES = 500;
 const OFFLINE_FALLBACK = "/offline.html";
 
 const PAGE_ROUTES = [
@@ -88,7 +90,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  const allowedCaches = new Set([CACHE_NAME, DATA_CACHE_NAME]);
+  const allowedCaches = new Set([CACHE_NAME, DATA_CACHE_NAME, OSM_TILE_CACHE_NAME]);
   event.waitUntil(
     caches
       .keys()
@@ -151,6 +153,29 @@ async function staleWhileRevalidatePage(request, pathname, event) {
   });
 }
 
+async function cacheOsmTile(request) {
+  const cache = await caches.open(OSM_TILE_CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) {
+    return cached;
+  }
+
+  try {
+    const networkResponse = await fetch(request);
+    if (networkResponse.ok || networkResponse.type === "opaque") {
+      await cache.put(request, networkResponse.clone());
+      const keys = await cache.keys();
+      if (keys.length > MAX_OSM_TILES) {
+        const excess = keys.length - MAX_OSM_TILES;
+        await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+      }
+    }
+    return networkResponse;
+  } catch {
+    return new Response("", { status: 504, statusText: "Tile offline" });
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") {
@@ -158,6 +183,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   const url = new URL(request.url);
+
+  // Cacheo en tiempo de ejecución (runtime) de teselas OSM visitadas, tope 500
+  if (url.hostname === "tile.openstreetmap.org" && url.pathname.endsWith(".png")) {
+    event.respondWith(cacheOsmTile(request));
+    return;
+  }
+
   if (url.origin !== self.location.origin) {
     return;
   }

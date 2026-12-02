@@ -224,6 +224,39 @@ test("sincronización con sesión vencida (401) conserva la outbox pendiente y m
   await expect(page.getByText("Pendiente").locator("visible=true").first()).toBeVisible();
 });
 
+test("crear una nota en un punto del mapa y ver su marcador con popup", async ({ page }) => {
+  await loginAs(page, "lider@cima.local", "**/");
+  await page.goto("/mapa");
+
+  // Atribución de OpenStreetMap visible
+  await expect(page.getByText("© OpenStreetMap contributors")).toBeVisible();
+
+  // Activar modo "Agregar nota" y hacer clic en un punto del mapa
+  await page.getByRole("button", { name: "Agregar nota" }).click();
+  await expect(page.getByText(/Haz clic en un punto del mapa para ubicar tu nota/i)).toBeVisible();
+
+  const surface = page.getByTestId("map-canvas-surface");
+  await surface.click({ position: { x: 120, y: 360 } });
+
+  // El modal debe abrirse con coordenadas reales del punto seleccionado (no el centro por defecto)
+  await expect(page.getByTestId("nota-coordenadas")).toContainText("Punto seleccionado:");
+
+  await page.locator("#nota-titulo").fill("Punto quebrada La Miel");
+  await page.locator("#nota-contenido").fill("Observación georreferenciada en punto real.");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Guardar nota/i }).click();
+  await expect(page.locator("#nota-titulo")).toBeHidden({ timeout: 10_000 });
+
+  // El marcador de la nota aparece en el mapa y abre su popup con metadatos
+  const marker = page.getByRole("button", { name: "Nota: Punto quebrada La Miel" });
+  await expect(marker).toBeVisible({ timeout: 10_000 });
+  await marker.click();
+
+  await expect(page.getByText("Punto quebrada La Miel")).toBeVisible();
+  await expect(page.getByText(/Visibilidad: Mi organización/i)).toBeVisible();
+  await expect(page.getByText(/Estado:/i)).toBeVisible();
+});
+
 test("endpoint de salud /api/health responde 200", async ({ request }) => {
   const res = await request.get("/api/health");
   expect(res.status()).toBe(200);

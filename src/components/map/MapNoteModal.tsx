@@ -12,11 +12,17 @@ import type { MunicipioId } from "@/types/map";
 
 interface MapNoteModalProps {
   municipio: MunicipioId;
+  selectedPoint?: { lng: number; lat: number } | null;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
 
-export function MapNoteModal({ municipio, onClose, onSaved }: MapNoteModalProps) {
+export function MapNoteModal({
+  municipio,
+  selectedPoint = null,
+  onClose,
+  onSaved,
+}: MapNoteModalProps) {
   const online = useOnlineStatus();
   const session = useAuthStore((state) => state.session);
   const territorio = findMunicipio(municipio);
@@ -49,13 +55,17 @@ export function MapNoteModal({ municipio, onClose, onSaved }: MapNoteModalProps)
         usuarioNombre: session?.nombre ?? "Visitante local",
       };
 
+      const coordenadasTexto = selectedPoint
+        ? `${selectedPoint.lat.toFixed(5)}, ${selectedPoint.lng.toFixed(5)}`
+        : `${territorio.centro[1].toFixed(5)}, ${territorio.centro[0].toFixed(5)}`;
+
       await saveNotaLocal({
         municipio,
         titulo: titulo.trim(),
         contenido: contenido.trim(),
         categoria: categoria === "respuesta" ? "ambiental" : categoria,
         visibilidad,
-        coordenadas: `${territorio.centro[1].toFixed(3)}, ${territorio.centro[0].toFixed(3)}`,
+        coordenadas: coordenadasTexto,
         actor,
       });
 
@@ -96,6 +106,11 @@ export function MapNoteModal({ municipio, onClose, onSaved }: MapNoteModalProps)
             <h2 id="nota-modal-titulo" className="mt-1 text-xl font-bold">
               Registrar observación en mapa
             </h2>
+            <p data-testid="nota-coordenadas" className="mt-1 text-xs font-medium text-muted">
+              {selectedPoint
+                ? `Punto seleccionado: ${selectedPoint.lat.toFixed(5)}, ${selectedPoint.lng.toFixed(5)}`
+                : `Ubicación por defecto (centro): ${territorio.centro[1].toFixed(5)}, ${territorio.centro[0].toFixed(5)}`}
+            </p>
           </div>
           <button
             type="button"

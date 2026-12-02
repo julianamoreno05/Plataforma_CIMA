@@ -15,7 +15,10 @@ import { findMapLayer, INITIAL_LAYER_VISIBILITY } from "@/data/map-layers";
 import { findMunicipio } from "@/data/municipios";
 import { findPeriodo } from "@/data/territorios";
 import { useAuthHydrated } from "@/hooks/use-auth-hydrated";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 import { loadMunicipioGeoJson } from "@/lib/municipio-cache";
+import { getNotesDb, type NotaRecord } from "@/lib/notes-db";
+import { precacheMunicipioTiles } from "@/lib/osm-tiles";
 import { puede } from "@/lib/permisos";
 import { useAssistantPanel } from "@/store/assistant-panel";
 import { useAuthStore } from "@/store/auth-store";
@@ -30,6 +33,7 @@ export function MapWorkspace() {
   const setPeriodo = useTerritorioStore((state) => state.setPeriodo);
 
   const hydrated = useAuthHydrated();
+  const online = useOnlineStatus();
   const session = useAuthStore((state) => state.session);
   const effectiveRol: RolUsuario = hydrated && session ? session.role : "visitante";
   const ambienteAutorizado =
@@ -57,6 +61,12 @@ export function MapWorkspace() {
   const [focus, setFocus] = useState<LayerFocus | null>(null);
   const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [pickPointMode, setPickPointMode] = useState(false);
+  const [pickedPoint, setPickedPoint] = useState<{ lng: number; lat: number } | null>(null);
+  const [savedNotes, setSavedNotes] = useState<NotaRecord[]>([]);
+  const [notesRefreshToken, setNotesRefreshToken] = useState(0);
+  const [precaching, setPrecaching] = useState(false);
+  const [precacheProgress, setPrecacheProgress] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const focusToken = useRef(0);
 
@@ -87,6 +97,39 @@ export function MapWorkspace() {
       biocultural: allowRestricted ? current.biocultural : false,
     }));
   }, [allowRestricted]);
+
+  // Cargar notas guardadas para el municipio respetando permisos por rol y consentimiento
+  useEffect(() => {
+    let active = true;
+    void getNotesDb()
+      .notas.where("municipio")
+      .equals(municipio)
+      .toArray()
+      .then((rows) => {
+        if (!active) return;
+        const filtered = rows.filter((nota) => {
+          if (!nota.consentimiento) return false;
+          if (!puede(effectiveRol, "ver", nota.claseDato, { ambienteAutorizado })) {
+            return false;
+          }
+          if (nota.visibilidad === "privada") {
+            return (
+              effectiveRol === "administrador" ||
+              Boolean(session && nota.usuarioId === session.id)
+            );
+          }
+          return true;
+        });
+        setSavedNotes(filtered);
+      })
+      .catch(() => {
+        if (active) setSavedNotes([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [municipio, effectiveRol, ambienteAutorizado, session, notesRefreshToken]);
 
   const collection = useMemo(
     () =>
@@ -126,12 +169,40 @@ export function MapWorkspace() {
 
   function handleMunicipioChange(next: MunicipioId) {
     setSelection(null);
+    setPickPointMode(false);
     setMunicipio(next);
   }
 
   function handlePeriodoChange(next: PeriodoId) {
     setSelection(null);
     setPeriodo(next);
+  }
+
+  function handlePickPoint(point: { lng: number; lat: number }) {
+    setPickPointMode(false);
+    setPickedPoint(point);
+    setNoteModalOpen(true);
+  }
+
+  async function handlePrecacheZone() {
+    if (!online || precaching) {
+      return;
+    }
+    setPrecaching(true);
+    setPrecacheProgress("0%");
+    try {
+      const result = await precacheMunicipioTiles(territoryInfo.bounds, (done, total) => {
+        setPrecacheProgress(`${done}/${total}`);
+      });
+      setToast(
+        `Zona ${territoryInfo.nombre} precargada (z9–z12): ${result.cached} nuevas, ${result.skipped} ya en caché.`,
+      );
+    } catch {
+      setToast("No se pudo precargar el mapa base de esta zona.");
+    } finally {
+      setPrecaching(false);
+      setPrecacheProgress(null);
+    }
   }
 
   const selectedLayer = selection ? findMapLayer(selection.layerId) : undefined;
@@ -195,6 +266,9 @@ export function MapWorkspace() {
           focus={focus}
           compareMode={compareMode}
           compareBlend={compareBlend}
+          pickPointMode={pickPointMode}
+          notes={savedNotes}
+          onPickPoint={handlePickPoint}
           onFeatureSelect={selectFeature}
         />
 
@@ -233,6 +307,15 @@ export function MapWorkspace() {
         <div className="absolute top-[4.5rem] right-16 left-4 z-20 flex flex-wrap justify-end gap-2 md:top-4 md:right-14 md:left-auto">
           <button
             type="button"
+            disabled={!online || precaching}
+            onClick={() => void handlePrecacheZone()}
+            title="Precarga teselas OSM (zoom 9 a 12) del municipio actual para uso sin conexión"
+            className="flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-3 text-xs font-bold text-foreground shadow-md hover:bg-background disabled:opacity-50 sm:text-sm"
+          >
+            {precaching ? `Precargando (${precacheProgress})…` : "Precargar esta zona"}
+          </button>
+          <button
+            type="button"
             aria-pressed={compareMode}
             onClick={() => setCompareMode((prev) => !prev)}
             className={`flex min-h-[44px] items-center rounded-[10px] border px-3.5 text-sm font-bold shadow-md ${
@@ -245,7 +328,23 @@ export function MapWorkspace() {
           </button>
           <button
             type="button"
-            onClick={() => setNoteModalOpen(true)}
+            aria-pressed={pickPointMode}
+            onClick={() => setPickPointMode((prev) => !prev)}
+            className={`flex min-h-[44px] items-center rounded-[10px] border px-3.5 text-sm font-bold shadow-md ${
+              pickPointMode
+                ? "border-teal bg-teal-soft text-teal-dark"
+                : "border-line bg-white text-foreground hover:bg-background"
+            }`}
+          >
+            {pickPointMode ? "Cancelar punto" : "Agregar nota"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPickPointMode(false);
+              setPickedPoint(null);
+              setNoteModalOpen(true);
+            }}
             className="flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-4 text-sm font-bold text-foreground shadow-md hover:bg-background"
           >
             + Anotar
@@ -260,6 +359,23 @@ export function MapWorkspace() {
             Asistente
           </button>
         </div>
+
+        {/* Banner activo cuando el usuario está marcando un punto en el mapa */}
+        {pickPointMode ? (
+          <div
+            role="status"
+            className="absolute inset-x-4 top-32 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-teal bg-white/95 px-4 py-2.5 text-xs font-semibold text-teal-dark shadow-lg md:top-18"
+          >
+            <span>Haz clic en un punto del mapa para ubicar tu nota en {territoryInfo.nombre}.</span>
+            <button
+              type="button"
+              onClick={() => setPickPointMode(false)}
+              className="rounded-md border border-teal/30 px-2 py-1 text-xs font-bold hover:bg-teal-soft"
+            >
+              Cancelar
+            </button>
+          </div>
+        ) : null}
 
         {/* Panel de comparación de dos periodos para la capa de cobertura */}
         {compareMode ? (
@@ -363,8 +479,15 @@ export function MapWorkspace() {
       {noteModalOpen ? (
         <MapNoteModal
           municipio={municipio}
-          onClose={() => setNoteModalOpen(false)}
-          onSaved={(msg) => setToast(msg)}
+          selectedPoint={pickedPoint}
+          onClose={() => {
+            setNoteModalOpen(false);
+            setPickedPoint(null);
+          }}
+          onSaved={(msg) => {
+            setToast(msg);
+            setNotesRefreshToken((n) => n + 1);
+          }}
         />
       ) : null}
     </div>
