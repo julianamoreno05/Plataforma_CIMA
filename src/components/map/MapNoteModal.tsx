@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { findMunicipio } from "@/data/municipios";
@@ -30,10 +30,22 @@ export function MapNoteModal({
   const [titulo, setTitulo] = useState("");
   const [contenido, setContenido] = useState("");
   const [categoria, setCategoria] = useState<NoteCategory>("ambiental");
-  const [visibilidad, setVisibilidad] = useState<NoteVisibility>("organizacion");
+  const [visibilidad, setVisibilidad] = useState<NoteVisibility>(
+    session ? "organizacion" : "publica",
+  );
   const [consentimiento, setConsentimiento] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

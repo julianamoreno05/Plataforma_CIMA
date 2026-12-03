@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { formatDate } from "@/lib/format";
 import type { CoberturaNivel, MapLayerDefinition, SensibilidadNivel } from "@/types/map";
 
@@ -32,9 +33,19 @@ export function LayerMetadataPanel({
 }: LayerMetadataPanelProps) {
   const locked = layer.sensibilidad === "restringido" && !allowRestricted;
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
     <aside
-      className="absolute top-4 left-4 z-10 max-h-[calc(100%-2rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-lg"
+      className="absolute top-4 left-4 z-30 max-h-[calc(100%-2rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-lg"
       aria-label="Metadatos de la capa"
     >
       <div className="flex items-start justify-between gap-3">

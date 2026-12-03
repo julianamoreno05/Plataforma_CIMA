@@ -378,6 +378,9 @@ export function MapCanvas({
         markers.push(marker);
       }
 
+      map.on("click", (event) => handleClick(event, maplibregl.Popup));
+      map.on("mousemove", handleMouseMove);
+
       map.on("load", () => {
         if (disposed || !map) {
           return;
@@ -387,8 +390,6 @@ export function MapCanvas({
           duration: 0,
           maxZoom: 12.5,
         });
-        map.on("click", (event) => handleClick(event, maplibregl.Popup));
-        map.on("mousemove", handleMouseMove);
         setReady(true);
       });
 
@@ -417,6 +418,10 @@ export function MapCanvas({
           lng: event.lngLat.lng,
           lat: event.lngLat.lat,
         });
+        return;
+      }
+
+      if (!current.isStyleLoaded()) {
         return;
       }
 
@@ -458,6 +463,9 @@ export function MapCanvas({
         current.getCanvas().style.cursor = "crosshair";
         return;
       }
+      if (!current.isStyleLoaded()) {
+        return;
+      }
       const features = current.queryRenderedFeatures(event.point, { layers: QUERY_LAYER_IDS });
       current.getCanvas().style.cursor = features.length > 0 ? "pointer" : "";
     }
@@ -488,6 +496,19 @@ export function MapCanvas({
     }
     map.getCanvas().style.cursor = pickPointMode ? "crosshair" : "";
   }, [ready, pickPointMode]);
+
+  // Cerrar popups abiertos con tecla Escape
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        popupRef.current?.remove();
+        popupRef.current = null;
+        setFallbackSelectedNote(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // Renderizar marcadores de notas guardadas (filtradas previamente por permisos y consentimiento)
   useEffect(() => {
@@ -621,7 +642,7 @@ export function MapCanvas({
   }, [ready, focus, collection]);
 
   function handleFallbackCanvasClick(event: ReactMouseEvent<HTMLDivElement>) {
-    if (ready || !pickPointMode || !onPickPoint) {
+    if (mapRef.current || !pickPointMode || !onPickPoint) {
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();

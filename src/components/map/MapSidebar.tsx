@@ -23,6 +23,10 @@ interface MapSidebarProps {
   onPeriodoChange: (periodo: PeriodoId) => void;
   onToggle: (layerId: LayerId) => void;
   onSelect: (layerId: LayerId) => void;
+  onPrecacheZone?: () => void;
+  precaching?: boolean;
+  precacheProgress?: string | null;
+  online?: boolean;
   onCloseMobile?: () => void;
 }
 
@@ -47,6 +51,10 @@ export function MapSidebar({
   onPeriodoChange,
   onToggle,
   onSelect,
+  onPrecacheZone,
+  precaching = false,
+  precacheProgress = null,
+  online = true,
   onCloseMobile,
 }: MapSidebarProps) {
   const pathname = usePathname();
@@ -108,6 +116,18 @@ export function MapSidebar({
             </option>
           ))}
         </select>
+
+        {onPrecacheZone ? (
+          <button
+            type="button"
+            disabled={!online || precaching}
+            onClick={onPrecacheZone}
+            title="Precarga teselas OSM (zoom 9 a 12) del municipio actual para uso sin conexión"
+            className="mt-2.5 flex min-h-[40px] w-full items-center justify-center rounded-[10px] border border-teal/40 bg-teal-soft px-3 text-xs font-bold text-teal-dark hover:bg-teal/15 disabled:opacity-50"
+          >
+            {precaching ? `Precargando zona (${precacheProgress})…` : "Precargar esta zona"}
+          </button>
+        ) : null}
       </div>
 
       {/* Navigation */}

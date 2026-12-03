@@ -131,6 +131,18 @@ export function MapWorkspace() {
     };
   }, [municipio, effectiveRol, ambienteAutorizado, session, notesRefreshToken]);
 
+  // Cerrar paneles/modos activos con tecla Escape
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (pickPointMode) setPickPointMode(false);
+      if (mobileLayersOpen) setMobileLayersOpen(false);
+      if (compareMode) setCompareMode(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pickPointMode, mobileLayersOpen, compareMode]);
+
   const collection = useMemo(
     () =>
       filterMunicipioCollection(
@@ -227,6 +239,10 @@ export function MapWorkspace() {
           onPeriodoChange={handlePeriodoChange}
           onToggle={toggleLayer}
           onSelect={selectLayer}
+          onPrecacheZone={() => void handlePrecacheZone()}
+          precaching={precaching}
+          precacheProgress={precacheProgress}
+          online={online}
         />
       </div>
 
@@ -246,6 +262,10 @@ export function MapWorkspace() {
               onPeriodoChange={handlePeriodoChange}
               onToggle={toggleLayer}
               onSelect={selectLayer}
+              onPrecacheZone={() => void handlePrecacheZone()}
+              precaching={precaching}
+              precacheProgress={precacheProgress}
+              online={online}
               onCloseMobile={() => setMobileLayersOpen(false)}
             />
           </div>
@@ -307,18 +327,9 @@ export function MapWorkspace() {
         <div className="absolute top-[4.5rem] right-16 left-4 z-20 flex flex-wrap justify-end gap-2 md:top-4 md:right-14 md:left-auto">
           <button
             type="button"
-            disabled={!online || precaching}
-            onClick={() => void handlePrecacheZone()}
-            title="Precarga teselas OSM (zoom 9 a 12) del municipio actual para uso sin conexión"
-            className="flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-3 text-xs font-bold text-foreground shadow-md hover:bg-background disabled:opacity-50 sm:text-sm"
-          >
-            {precaching ? `Precargando (${precacheProgress})…` : "Precargar esta zona"}
-          </button>
-          <button
-            type="button"
             aria-pressed={compareMode}
             onClick={() => setCompareMode((prev) => !prev)}
-            className={`flex min-h-[44px] items-center rounded-[10px] border px-3.5 text-sm font-bold shadow-md ${
+            className={`flex min-h-[44px] items-center rounded-[10px] border px-3 text-sm font-bold shadow-md ${
               compareMode
                 ? "border-teal bg-teal-soft text-teal-dark"
                 : "border-line bg-white text-foreground hover:bg-background"
@@ -329,8 +340,11 @@ export function MapWorkspace() {
           <button
             type="button"
             aria-pressed={pickPointMode}
-            onClick={() => setPickPointMode((prev) => !prev)}
-            className={`flex min-h-[44px] items-center rounded-[10px] border px-3.5 text-sm font-bold shadow-md ${
+            onClick={() => {
+              setSelection(null);
+              setPickPointMode((prev) => !prev);
+            }}
+            className={`flex min-h-[44px] items-center rounded-[10px] border px-3 text-sm font-bold shadow-md ${
               pickPointMode
                 ? "border-teal bg-teal-soft text-teal-dark"
                 : "border-line bg-white text-foreground hover:bg-background"
@@ -345,7 +359,7 @@ export function MapWorkspace() {
               setPickedPoint(null);
               setNoteModalOpen(true);
             }}
-            className="flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-4 text-sm font-bold text-foreground shadow-md hover:bg-background"
+            className="flex min-h-[44px] items-center rounded-[10px] border border-line bg-white px-3.5 text-sm font-bold text-foreground shadow-md hover:bg-background"
           >
             + Anotar
           </button>
@@ -354,7 +368,7 @@ export function MapWorkspace() {
             onClick={openAssistant}
             aria-expanded={assistantOpen}
             aria-controls="asistente-c1"
-            className="flex min-h-[44px] items-center rounded-[10px] bg-teal px-5 text-sm font-bold text-white shadow-md hover:bg-teal-dark"
+            className="flex min-h-[44px] items-center rounded-[10px] bg-teal px-4 text-sm font-bold text-white shadow-md hover:bg-teal-dark"
           >
             Asistente
           </button>

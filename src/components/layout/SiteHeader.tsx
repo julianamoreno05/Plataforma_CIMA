@@ -45,30 +45,30 @@ export function SiteHeader() {
 
   return (
     <header className="border-b border-line bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 md:px-6 xl:flex-nowrap">
         {/* Logo y estado de conexión */}
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <Link href="/" className="flex items-center gap-3 no-underline">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 xl:flex-nowrap">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 no-underline">
             <span
-              className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-teal text-xl font-bold text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-teal text-lg font-bold text-white"
               aria-hidden="true"
             >
               C
             </span>
             <span>
-              <span className="block text-[17px] font-bold leading-tight text-foreground">
+              <span className="block whitespace-nowrap text-[16px] font-bold leading-tight text-foreground">
                 Plataforma CIMA
               </span>
-              <span className="block text-[13px] text-muted">Magdalena Caldense</span>
+              <span className="block whitespace-nowrap text-[12px] text-muted">Magdalena Caldense</span>
             </span>
           </Link>
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center gap-2"
+            className="flex items-center gap-2"
           >
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${
                 online
                   ? "bg-teal-soft text-teal-dark"
                   : "bg-amber-100 text-amber-950"
@@ -82,7 +82,7 @@ export function SiteHeader() {
               />
               {online ? "En línea" : "Sin conexión"}
             </span>
-            <span className="text-xs font-medium text-muted">
+            <span className="hidden whitespace-nowrap text-xs font-medium text-muted 2xl:inline">
               Última conexión: {formatConnectionDate(lastConnection)}
             </span>
           </div>
@@ -91,7 +91,7 @@ export function SiteHeader() {
 
         {/* Nav */}
         <nav
-          className="flex flex-wrap items-center gap-1 text-base"
+          className="flex flex-wrap items-center gap-0.5 text-sm xl:flex-nowrap"
           aria-label="Principal"
         >
           <NavItem href="/" pathname={pathname}>Inicio</NavItem>
@@ -143,7 +143,7 @@ function NavItem({
   return (
     <Link
       href={href}
-      className={`flex min-h-[44px] items-center px-3 no-underline ${
+      className={`flex min-h-[44px] items-center whitespace-nowrap px-2.5 no-underline ${
         active
           ? "font-bold text-teal"
           : "font-semibold text-muted hover:text-teal"
